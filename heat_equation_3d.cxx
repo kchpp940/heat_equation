@@ -1,14 +1,17 @@
+#include "arg_parse.hxx"
+
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <getopt.h>
 #include <iomanip>
 #include <iostream>
 #include <vector>
 
-double NB_X = 100;
-double NB_Y = 100;
-double NB_Z = 100;
-double NB_T = 100;
+std::size_t NB_X = 100;
+std::size_t NB_Y = 100;
+std::size_t NB_Z = 100;
+std::size_t NB_T = 100;
 
 double D = 2.3e-5;
 double DT = 0.01;
@@ -18,13 +21,12 @@ double DY2;
 
 bool USE_FINITE_VOLUME_METHOD = false;
 
-int write_interval = 0;
+std::size_t write_interval = 0;
 std::string out_filename = "output.txt";
 
 using std::cout, std::cerr;
 using std::min, std::sqrt;
 using std::setprecision;
-using std::stod;
 using std::vector;
 
 /* Write results
@@ -39,7 +41,7 @@ void write_results(vector<vector<vector<double>>> u, size_t step)
 
     if (!out_file.is_open()) {
         cerr << "Error opening output file\n";
-        exit(1);
+        std::exit(1);
     }
 
     size_t len_x = u.size() - 2;
@@ -57,24 +59,30 @@ void write_results(vector<vector<vector<double>>> u, size_t step)
     }
     out_file << "\n";
 
-    printf("t=%ld written to %s\n", step, out_filename.c_str());
+    printf("t=%zu written to %s\n", step, out_filename.c_str());
 }
 
 /* Helper function : print usage */
 int print_usage(char *exec)
 {
-    printf("Heat Equation 2D\n");
+    printf("Heat Equation 3D\n");
     printf("Usage : %s [-xyztdowh]\n", exec);
     printf("\n");
     printf("Options : \n"
            " -v Use Finite Volume Method. Default : Finite Element Method.\n"
-           " -x Set the number of spatial grid points in the X axis. Default : %.0f\n"
-           " -y Set the number of spatial grid points in the Y axis. Default : %.0f\n"
-           " -z Set the number of spatial grid points in the Z axis. Default : %.0e\n"
-           " -t Set the number of temporal grid points. Default : %.0f\n"
-           " -d Set the thermal diffusivity coefficient. Default : %.2f\n"
+           " -x Set the number of spatial grid points in the X axis (positive "
+           "integer). Default : %zu\n"
+           " -y Set the number of spatial grid points in the Y axis (positive "
+           "integer). Default : %zu\n"
+           " -z Set the number of spatial grid points in the Z axis (positive "
+           "integer). Default : %zu\n"
+           " -t Set the number of temporal grid points (positive integer). "
+           "Default : %zu\n"
+           " -d Set the thermal diffusivity coefficient (positive finite "
+           "number). Default : %.2e\n"
            " -o Set the output filename. Default : %s\n"
-           " -w Set the interval between each data write. Default : only write final result"
+           " -w Set the interval between each data write (positive "
+           "integer). Default : only write final result"
            "\n"
            " -h, --help Show this message and exit\n",
            NB_X, NB_Y, NB_Z, NB_T, D, out_filename.c_str());
@@ -108,7 +116,7 @@ void ensure_mass_conservation(double initial_temp, vector<vector<vector<double>>
 {
     double total_temp = compute_total_temp(u);
     double mass_change = fabs(initial_temp - total_temp);
-    printf("t=%ld Total temperature : %.7e, change in mass: %.1e (should be close to 0)\n", t,
+    printf("t=%zu Total temperature : %.7e, change in mass: %.1e (should be close to 0)\n", t,
            total_temp, mass_change);
 }
 
@@ -118,17 +126,18 @@ void ensure_mass_conservation(double initial_temp, vector<vector<vector<double>>
 void set_init_conditions(vector<vector<vector<double>>> &u)
 {
     // Init condition : a 100 °C sphere 2/3 the size of the simulation at its center
-    double center_x = (NB_X + 1) / 2.0;
-    double center_y = (NB_Y + 1) / 2.0;
-    double center_z = (NB_Z + 1) / 2.0;
+    double center_x = (static_cast<double>(NB_X) + 1.0) / 2.0;
+    double center_y = (static_cast<double>(NB_Y) + 1.0) / 2.0;
+    double center_z = (static_cast<double>(NB_Z) + 1.0) / 2.0;
     double radius = min(center_x, min(center_y, center_z)) / 1.5;
 
     for (size_t i = 0; i < NB_X + 2; ++i) {
         for (size_t j = 0; j < NB_Y + 2; ++j) {
             for (size_t k = 0; k < NB_Z + 2; ++k) {
-                double distance =
-                    sqrt((i - center_x) * (i - center_x) + (j - center_y) * (j - center_y) +
-                         (k - center_z) * (k - center_z));
+                double di = static_cast<double>(i) - center_x;
+                double dj = static_cast<double>(j) - center_y;
+                double dk = static_cast<double>(k) - center_z;
+                double distance = sqrt(di * di + dj * dj + dk * dk);
                 if (distance <= radius) {
                     u[i][j][k] = 100.0;
                 }
@@ -150,7 +159,7 @@ void set_boundary_conditions(vector<vector<vector<double>>> &u)
     double uza = 0;
 
     for (size_t j = 0; j < NB_Y + 2; ++j) {
-        for (size_t k = 0; k < NB_Y + 2; ++k) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
             u[0][j][k] = ux0;
             u[NB_X + 1][j][k] = uxa;
         }
@@ -237,7 +246,7 @@ double F(vector<vector<vector<double>>> const &u, int i, int j, int k, int orien
 int main(int argc, char *argv[])
 {
     /* Argument parsing */
-    const char *short_options = "hvx:y:z:t:d:o:w:";
+    const char *short_options = ":hvx:y:z:t:d:o:w:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
         { "spatial_x_points", required_argument, 0, 'x' },
@@ -251,6 +260,7 @@ int main(int argc, char *argv[])
         { nullptr, 0, nullptr, 0 }
     };
 
+    opterr = 0;
     int option;
     while ((option = getopt_long_only(argc, argv, short_options, long_options, nullptr)) != -1) {
         switch (option) {
@@ -258,32 +268,45 @@ int main(int argc, char *argv[])
                 return print_usage(argv[0]);
                 break;
             case 'x':
-                NB_X = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-x/--spatial_x_points", NB_X))
+                    return 2;
                 break;
             case 'y':
-                NB_Y = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-y/--spatial_y_points", NB_Y))
+                    return 2;
                 break;
             case 'z':
-                NB_Z = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-z/--spatial_z_points", NB_Z))
+                    return 2;
                 break;
             case 't':
-                NB_T = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-t/--temporal_points", NB_T))
+                    return 2;
                 break;
             case 'd':
-                D = stod(optarg);
+                if (!heat_arg::parse_positive_double(
+                        optarg, "-d/--thermal_diffusivity_coefficient", D))
+                    return 2;
                 break;
             case 'o':
                 out_filename = optarg;
                 break;
             case 'w':
-                write_interval = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-w/--write_interval",
+                                                write_interval))
+                    return 2;
                 break;
             case 'v':
                 USE_FINITE_VOLUME_METHOD = true;
                 break;
+            case ':':
+                cerr << "Error: option " << argv[optind - 1]
+                     << " requires an argument\n";
+                return 2;
+            case '?':
             default:
-                cerr << "Unknown option\n";
-                return 1;
+                cerr << "Error: unknown option '" << argv[optind - 1] << "'\n";
+                return 2;
         }
     }
 
@@ -291,13 +314,13 @@ int main(int argc, char *argv[])
     std::ofstream out_file(out_filename);
     if (!out_file.is_open()) {
         cerr << "Error opening output file\n";
-        exit(1);
+        return 1;
     }
 
     /* Code */
-    double DX = 1 / (NB_X + 1);
-    double DY = 1 / (NB_Y + 1);
-    double DZ = 1 / (NB_Z + 1);
+    double DX = 1.0 / (static_cast<double>(NB_X) + 1.0);
+    double DY = 1.0 / (static_cast<double>(NB_Y) + 1.0);
+    double DZ = 1.0 / (static_cast<double>(NB_Z) + 1.0);
     double DX2 = DX * DX;
     double DY2 = DY * DY;
     double DZ2 = DZ * DZ;
@@ -308,7 +331,7 @@ int main(int argc, char *argv[])
     // Verify stability
     // α = D △t/△x^2, β = D △t/△y^2, α + β < 1/2
     double stability = D * DT * (DX2 + DY2) / (DX2 * DY2);
-    if (stability > 0.5) {
+    if (!std::isfinite(stability) || stability > 0.5) {
         cerr << "Stability condition is not met : " << stability << "\n";
         return 1;
     }
@@ -351,7 +374,7 @@ int main(int argc, char *argv[])
     double a = D * DT / DX2;
     double b = D * DT / DY2;
     double c = D * DT / DZ2;
-    double d = (1 - 2 * a - 2 * b - 2 * c);
+    double d = (1.0 - 2.0 * a - 2.0 * b - 2.0 * c);
 
     for (size_t t = 0; t < NB_T; ++t) {
         update_periodic_boundaries(u);
@@ -366,9 +389,19 @@ int main(int argc, char *argv[])
                         //                   c * (F(u, i, j, k, 0, 0, 1) - F(u, i, j, k, 0, 0, -1));
                         // C++ trick to make code faster using fluxes
                         u_next[i][j][k] =
-                            u[i][j][k] + a * (F(u, i, j, k, 1, 0, 0) - F(u, i - 1, j, k, 1, 0, 0)) +
-                            b * (F(u, i, j, k, 0, 1, 0) - F(u, i, j - 1, k, 0, 1, 0)) +
-                            c * (F(u, i, j, k, 0, 0, 1) - F(u, i, j, k - 1, 0, 0, 1));
+                            u[i][j][k] +
+                            a * (F(u, static_cast<int>(i), static_cast<int>(j),
+                                   static_cast<int>(k), 1, 0, 0) -
+                                 F(u, static_cast<int>(i) - 1, static_cast<int>(j),
+                                   static_cast<int>(k), 1, 0, 0)) +
+                            b * (F(u, static_cast<int>(i), static_cast<int>(j),
+                                   static_cast<int>(k), 0, 1, 0) -
+                                 F(u, static_cast<int>(i), static_cast<int>(j) - 1,
+                                   static_cast<int>(k), 0, 1, 0)) +
+                            c * (F(u, static_cast<int>(i), static_cast<int>(j),
+                                   static_cast<int>(k), 0, 0, 1) -
+                                 F(u, static_cast<int>(i), static_cast<int>(j),
+                                   static_cast<int>(k) - 1, 0, 0, 1));
                     }
                 }
             }
@@ -393,7 +426,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    ensure_mass_conservation(initial_temp, u, (size_t)NB_T);
+    ensure_mass_conservation(initial_temp, u, NB_T);
     write_results(u, NB_T);
 
     return 0;

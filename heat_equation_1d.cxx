@@ -1,3 +1,5 @@
+#include "arg_parse.hxx"
+
 #include <cmath>
 #include <fstream>
 #include <getopt.h>
@@ -6,8 +8,8 @@
 #include <vector>
 
 // Defaults
-double NB_X = 80.0;
-double NB_T = 5000.0;
+std::size_t NB_X = 80;
+std::size_t NB_T = 5000;
 double D = 2.3 * 1e-5;
 double DT = 0.1;
 
@@ -18,7 +20,6 @@ std::string out_filename = "output.txt";
 
 using std::cout, std::cerr;
 using std::setprecision;
-using std::stod;
 using std::vector;
 
 /* Helper function : print usage */
@@ -29,9 +30,12 @@ int print_usage(char *exec)
     printf("\n");
     printf("Options : \n"
            " -v Use Finite Volume Method. Default : Finite Element Method.\n"
-           " -x Set the number of spatial grid points. Default : %.0f\n"
-           " -t Set the number of temporal grid points. Default : %.0f\n"
-           " -d Set the thermal diffusivity coefficient. Default : %.2e\n"
+           " -x Set the number of spatial grid points (positive integer). "
+           "Default : %zu\n"
+           " -t Set the number of temporal grid points (positive integer). "
+           "Default : %zu\n"
+           " -d Set the thermal diffusivity coefficient (positive finite "
+           "number). Default : %.2e\n"
            " -o Set the output filename. Default : %s\n"
            "\n"
            " -h, --help Show this message and exit\n",
@@ -105,17 +109,19 @@ double F(vector<vector<double>> const &u, size_t t, int i, int orient_x)
 
 int main(int argc, char *argv[])
 {
-    const char *short_options = "hvx:t:d:o:";
+    const char *short_options = ":hvx:t:d:o:w:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
         { "spatial_points", required_argument, 0, 'x' },
         { "temporal_points", required_argument, 0, 't' },
         { "thermal_diffusivity_coefficient", required_argument, 0, 'd' },
         { "output_filename", required_argument, nullptr, 'o' },
+        { "write_interval", required_argument, nullptr, 'w' },
         { "help", no_argument, nullptr, 'h' },
         { nullptr, 0, nullptr, 0 }
     };
 
+    opterr = 0;
     int option;
     while ((option = getopt_long_only(argc, argv, short_options, long_options, nullptr)) != -1) {
         switch (option) {
@@ -123,28 +129,41 @@ int main(int argc, char *argv[])
                 return print_usage(argv[0]);
                 break;
             case 'x':
-                NB_X = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-x/--spatial_points", NB_X))
+                    return 2;
                 break;
             case 't':
-                NB_T = stod(optarg);
+                if (!heat_arg::parse_grid_count(optarg, "-t/--temporal_points", NB_T))
+                    return 2;
                 break;
             case 'd':
-                D = stod(optarg);
+                if (!heat_arg::parse_positive_double(
+                        optarg, "-d/--thermal_diffusivity_coefficient", D))
+                    return 2;
                 break;
             case 'o':
                 out_filename = optarg;
                 break;
+            case 'w':
+                cerr << "Error: option -w/--write_interval is not supported by the 1D "
+                        "solver\n";
+                return 2;
             case 'v':
                 USE_FINITE_VOLUME_METHOD = true;
                 break;
+            case ':':
+                cerr << "Error: option " << argv[optind - 1]
+                     << " requires an argument\n";
+                return 2;
+            case '?':
             default:
-                cerr << "Unknown option\n";
-                return 1;
+                cerr << "Error: unknown option '" << argv[optind - 1] << "'\n";
+                return 2;
         }
     }
 
     /* Code */
-    double DX = 1 / (NB_X + 1);
+    double DX = 1.0 / (static_cast<double>(NB_X) + 1.0);
 
     // Ensure stability
     // DT = (DX * DX) / D / 2; // Ensure stability
@@ -172,7 +191,7 @@ int main(int argc, char *argv[])
 
     // Initial conditions
     for (size_t i = 0; i < NB_X + 1; ++i)
-        u[0][i] = (NB_X * i - (i * i)) / 10;
+        u[0][i] = (static_cast<double>(NB_X) * i - (static_cast<double>(i) * i)) / 10.0;
 
     // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
@@ -185,7 +204,8 @@ int main(int argc, char *argv[])
 
         if (USE_FINITE_VOLUME_METHOD) {
             for (size_t i = 1; i < NB_X + 1; ++i) {
-                u[t + 1][i] = u[t][i] + r * (F(u, t, i, 1) - F(u, t, i - 1, 1));
+                u[t + 1][i] = u[t][i] + r * (F(u, t, static_cast<int>(i), 1) -
+                                             F(u, t, static_cast<int>(i) - 1, 1));
             }
         }
         else { // Finite Element Method
@@ -198,7 +218,7 @@ int main(int argc, char *argv[])
     // Ensure mass conservation
     double total_temp = compute_total_temp(u, NB_T - 1);
     double mass_change = fabs(initial_temp - total_temp);
-    printf("Total temperature at t=%.0f : %.7e, change in mass: %.1e (should be close to 0)\n",
+    printf("Total temperature at t=%zu : %.7e, change in mass: %.1e (should be close to 0)\n",
            NB_T, total_temp, mass_change);
 
     // Output
