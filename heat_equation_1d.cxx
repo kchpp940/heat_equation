@@ -10,7 +10,6 @@ double NB_X = 80.0;
 double NB_T = 5000.0;
 double D = 2.3 * 1e-5;
 double DT = 0.1;
-double L_X = 1.0;
 
 
 bool USE_FINITE_VOLUME_METHOD = false;
@@ -26,18 +25,17 @@ using std::vector;
 int print_usage(char *exec)
 {
     printf("Heat Equation 1D\n");
-    printf("Usage : %s [-vxtdXoh]\n", exec);
+    printf("Usage : %s [-vxtdoh]\n", exec);
     printf("\n");
     printf("Options : \n"
            " -v Use Finite Volume Method. Default : Finite Element Method.\n"
            " -x Set the number of spatial grid points. Default : %.0f\n"
            " -t Set the number of temporal grid points. Default : %.0f\n"
            " -d Set the thermal diffusivity coefficient. Default : %.2e\n"
-           " -X Set the physical length of the domain in X. Default : %.1f\n"
            " -o Set the output filename. Default : %s\n"
            "\n"
            " -h, --help Show this message and exit\n",
-           NB_X, NB_T, D, L_X, out_filename.c_str());
+           NB_X, NB_T, D, out_filename.c_str());
     return 0;
 }
 
@@ -107,13 +105,12 @@ double F(vector<vector<double>> const &u, size_t t, int i, int orient_x)
 
 int main(int argc, char *argv[])
 {
-    const char *short_options = "hvx:t:d:X:o:";
+    const char *short_options = "hvx:t:d:o:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
         { "spatial_points", required_argument, 0, 'x' },
         { "temporal_points", required_argument, 0, 't' },
         { "thermal_diffusivity_coefficient", required_argument, 0, 'd' },
-        { "length_x", required_argument, 0, 'X' },
         { "output_filename", required_argument, nullptr, 'o' },
         { "help", no_argument, nullptr, 'h' },
         { nullptr, 0, nullptr, 0 }
@@ -134,9 +131,6 @@ int main(int argc, char *argv[])
             case 'd':
                 D = stod(optarg);
                 break;
-            case 'X':
-                L_X = stod(optarg);
-                break;
             case 'o':
                 out_filename = optarg;
                 break;
@@ -150,7 +144,7 @@ int main(int argc, char *argv[])
     }
 
     /* Code */
-    double DX = L_X / (NB_X + 1);
+    double DX = 1 / (NB_X + 1);
 
     // Ensure stability
     // DT = (DX * DX) / D / 2; // Ensure stability
@@ -167,7 +161,6 @@ int main(int argc, char *argv[])
     cerr << "  Using Finite " << (USE_FINITE_VOLUME_METHOD == true ? "Volume" : "Element")
          << " method\n";
     cerr << "  Spatial Points (nb_x)     : " << NB_X << "\n";
-    cerr << "  Physical length X (L_x)    : " << L_X << "\n";
     cerr << "  Temporal Points (nb_t)    : " << NB_T << "\n";
     cerr << "  Thermal diffusivity (d)   : " << D << "\n";
     cerr << "  Step in x (dx)            : " << DX << "\n";
@@ -214,13 +207,6 @@ int main(int argc, char *argv[])
         cerr << "Error opening output file\n";
         return 1;
     }
-
-    out_file << "#META L_X=" << L_X
-             << " NB_X=" << (size_t)NB_X
-             << " D=" << D
-             << " DT=" << DT
-             << " NB_T=" << (size_t)NB_T
-             << "\n";
 
     for (size_t j = 0; j < NB_T; ++j) {
         for (size_t i = 0; i < NB_X + 2; ++i) {

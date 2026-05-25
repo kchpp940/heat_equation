@@ -11,8 +11,6 @@ double NB_Y = 200;
 double NB_T = 2000;
 double D = 2.3e-5;
 double DT = 0.001;
-double L_X = 1.0;
-double L_Y = 1.0;
 
 double DX2;
 double DY2;
@@ -22,11 +20,66 @@ bool USE_FINITE_VOLUME_METHOD = false;
 int write_interval = 0;
 std::string out_filename = "output.txt";
 
+std::string BOUNDARY_MODE = "periodic";
+std::string INIT_MODE = "circle";
+
+double BC_UX0 = 40.0;
+double BC_UXA = 40.0;
+double BC_UY0 = 40.0;
+double BC_UYA = 40.0;
+
+double INIT_TEMP = 100.0;
+double INIT_CENTER_X = 0;
+double INIT_CENTER_Y = 0;
+double INIT_RADIUS = 0;
+
 using std::cout, std::cerr;
 using std::min, std::sqrt;
 using std::setprecision;
 using std::stod;
 using std::vector;
+
+/* Write metadata header
+ * dx, dy : spatial step sizes
+ * dt : time step size
+ * d : thermal diffusivity
+ */
+void write_metadata(double dx, double dy, double dt, double d)
+{
+    std::ofstream out_file;
+    out_file.open(out_filename, std::ios::app);
+
+    if (!out_file.is_open()) {
+        cerr << "Error opening output file for metadata\n";
+        exit(1);
+    }
+
+    out_file << "# HEAT_METADATA_V1\n";
+    out_file << "# format_version: 1\n";
+    out_file << "# dims: 2\n";
+    out_file << "# nb_x: " << (size_t)NB_X << "\n";
+    out_file << "# nb_y: " << (size_t)NB_Y << "\n";
+    out_file << "# nb_t: " << (size_t)NB_T << "\n";
+    out_file << "# dx: " << setprecision(10) << dx << "\n";
+    out_file << "# dy: " << setprecision(10) << dy << "\n";
+    out_file << "# dt: " << setprecision(10) << dt << "\n";
+    out_file << "# d: " << setprecision(10) << d << "\n";
+    out_file << "# boundary_mode: " << BOUNDARY_MODE << "\n";
+    out_file << "# bc_x: " << BOUNDARY_MODE << "\n";
+    out_file << "# bc_y: " << BOUNDARY_MODE << "\n";
+    out_file << "# bc_ux0: " << setprecision(10) << BC_UX0 << "\n";
+    out_file << "# bc_uxa: " << setprecision(10) << BC_UXA << "\n";
+    out_file << "# bc_uy0: " << setprecision(10) << BC_UY0 << "\n";
+    out_file << "# bc_uya: " << setprecision(10) << BC_UYA << "\n";
+    out_file << "# init_mode: " << INIT_MODE << "\n";
+    out_file << "# init_temp: " << setprecision(10) << INIT_TEMP << "\n";
+    out_file << "# init_center_x: " << setprecision(10) << INIT_CENTER_X << "\n";
+    out_file << "# init_center_y: " << setprecision(10) << INIT_CENTER_Y << "\n";
+    out_file << "# init_radius: " << setprecision(10) << INIT_RADIUS << "\n";
+    out_file << "# END_METADATA\n";
+
+    out_file.close();
+}
 
 /* Write results
  * u : the state of the heatmap at step step
@@ -62,7 +115,7 @@ void write_results(vector<vector<double>> u, size_t step)
 int print_usage(char *exec)
 {
     printf("Heat Equation 2D\n");
-    printf("Usage : %s [-vxytdXYowh]\n", exec);
+    printf("Usage : %s [-vxytdowh]\n", exec);
     printf("\n");
     printf("Options : \n"
            " -v Use Finite Volume Method. Default : Finite Element Method.\n"
@@ -70,13 +123,11 @@ int print_usage(char *exec)
            " -y Set the number of spatial grid points in the Y axis. Default : %.0f\n"
            " -t Set the number of temporal grid points. Default : %.0f\n"
            " -d Set the thermal diffusivity coefficient. Default : %.2e\n"
-           " -X Set the physical length of the domain in X. Default : %.1f\n"
-           " -Y Set the physical length of the domain in Y. Default : %.1f\n"
            " -o Set the output filename. Default : %s\n"
            " -w Set the interval between each data write. Default : only write final result"
            "\n"
            " -h, --help Show this message and exit\n",
-           NB_X, NB_Y, NB_T, D, L_X, L_Y, out_filename.c_str());
+           NB_X, NB_Y, NB_T, D, out_filename.c_str());
     return 0;
 }
 
@@ -113,17 +164,16 @@ void ensure_mass_conservation(double initial_temp, vector<vector<double>> const 
  */
 void set_init_conditions(vector<vector<double>> &u)
 {
-    // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
-    double center_x = (NB_X + 1) / 2.0;
-    double center_y = (NB_Y + 1) / 2.0;
-    double radius = min(center_x, center_y) / 4;
+    INIT_CENTER_X = (NB_X + 1) / 2.0;
+    INIT_CENTER_Y = (NB_Y + 1) / 2.0;
+    INIT_RADIUS = min(INIT_CENTER_X, INIT_CENTER_Y) / 4;
 
     for (size_t i = 0; i < NB_X + 2; ++i) {
         for (size_t j = 0; j < NB_Y + 2; ++j) {
             double distance =
-                sqrt((i - center_x) * (i - center_x) + (j - center_y) * (j - center_y));
-            if (distance <= radius) {
-                u[i][j] = 100.0;
+                sqrt((i - INIT_CENTER_X) * (i - INIT_CENTER_X) + (j - INIT_CENTER_Y) * (j - INIT_CENTER_Y));
+            if (distance <= INIT_RADIUS) {
+                u[i][j] = INIT_TEMP;
             }
         }
     }
@@ -134,18 +184,13 @@ void set_init_conditions(vector<vector<double>> &u)
  */
 void set_boundary_conditions(vector<vector<double>> &u)
 {
-    double ux0 = 40;
-    double uxa = 40;
-    double uy0 = 40;
-    double uya = 40;
-
     for (size_t j = 0; j < NB_Y + 2; ++j) {
-        u[0][j] = ux0;
-        u[NB_X + 1][j] = uxa;
+        u[0][j] = BC_UX0;
+        u[NB_X + 1][j] = BC_UXA;
     }
     for (size_t i = 0; i < NB_X + 2; ++i) {
-        u[i][0] = uy0;
-        u[i][NB_Y + 1] = uya;
+        u[i][0] = BC_UY0;
+        u[i][NB_Y + 1] = BC_UYA;
     }
 }
 
@@ -196,15 +241,13 @@ double F(vector<vector<double>> const &u, int i, int j, int orient_x, int orient
 int main(int argc, char *argv[])
 {
     /* Argument parsing */
-    const char *short_options = "hvx:y:t:d:X:Y:o:w:";
+    const char *short_options = "hvx:y:t:d:o:w:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
         { "spatial_x_points", required_argument, 0, 'x' },
         { "spatial_y_points", required_argument, 0, 'y' },
         { "temporal_points", required_argument, 0, 't' },
         { "thermal_diffusivity_coefficient", required_argument, 0, 'd' },
-        { "length_x", required_argument, 0, 'X' },
-        { "length_y", required_argument, 0, 'Y' },
         { "output_filename", required_argument, nullptr, 'o' },
         { "write_interval", required_argument, nullptr, 'w' },
         { "help", no_argument, nullptr, 'h' },
@@ -229,12 +272,6 @@ int main(int argc, char *argv[])
             case 'd':
                 D = stod(optarg);
                 break;
-            case 'X':
-                L_X = stod(optarg);
-                break;
-            case 'Y':
-                L_Y = stod(optarg);
-                break;
             case 'o':
                 out_filename = optarg;
                 break;
@@ -256,22 +293,19 @@ int main(int argc, char *argv[])
         cerr << "Error opening output file\n";
         exit(1);
     }
-
-    out_file << "#META L_X=" << L_X
-             << " L_Y=" << L_Y
-             << " NB_X=" << (size_t)NB_X
-             << " NB_Y=" << (size_t)NB_Y
-             << " D=" << D
-             << " DT=" << DT
-             << " NB_T=" << (size_t)NB_T
-             << "\n";
     out_file.close();
 
     /* Code */
-    double DX = L_X / (NB_X + 1);
-    double DY = L_Y / (NB_Y + 1);
+    double DX = 1 / (NB_X + 1);
+    double DY = 1 / (NB_Y + 1);
     DX2 = DX * DX;
     DY2 = DY * DY;
+
+    INIT_CENTER_X = (NB_X + 1) / 2.0;
+    INIT_CENTER_Y = (NB_Y + 1) / 2.0;
+    INIT_RADIUS = min(INIT_CENTER_X, INIT_CENTER_Y) / 4;
+
+    write_metadata(DX, DY, DT, D);
 
     // Ensure stability
     // double DT = (DX2 * DY2) / (2 * D * (DX2 + DY2)) * 0.5;
@@ -289,8 +323,6 @@ int main(int argc, char *argv[])
          << " method\n";
     cerr << "  Spatial Points X axis (nb_x)  : " << NB_X << "\n";
     cerr << "  Spatial Points Y axis (nb_y)  : " << NB_Y << "\n";
-    cerr << "  Physical length X (L_x)       : " << L_X << "\n";
-    cerr << "  Physical length Y (L_y)       : " << L_Y << "\n";
     cerr << "  Temporal Points (nb_t)        : " << NB_T << "\n";
     cerr << "  Thermal diffusivity (d)       : " << D << "\n";
     cerr << "  Step in x (dx)                : " << DX << "\n";

@@ -5,31 +5,43 @@ import numpy as np
 import sys
 import os
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from heat_io import read_simulation, physical_coords
+from heat_io import read_heat_data, parse_frame, generate_title
 
+# Get data file
 if len(sys.argv) < 2:
-    print("Export simulation x y z T to picture (if one line) or gif (if multiple lines)")
+    print("Export simulation x y T to picture (if one line) or gif (if multiple lines)")
     print(f"Usage: {sys.argv[0]} <file.data>")
     exit(1)
 
 data_file = sys.argv[1]
+base_name = os.path.basename(data_file)
 
-meta, frames = read_simulation(data_file, ndim=3)
-last_frame = frames[-1]
-temperature_values = last_frame["data"]
-L_X = float(meta.get("L_X", 1.0))
-L_Y = float(meta.get("L_Y", 1.0))
-L_Z = float(meta.get("L_Z", 1.0))
+print("Reading data file ...", end="\r")
+metadata, data_lines, has_metadata = read_heat_data(data_file, expected_dims=3)
+num_lines = len(data_lines)
+print(f"Number of data frames : {num_lines}")
+print(f"Format: {'new (with metadata)' if has_metadata else 'legacy (compatible)'}")
 
-x_coords = physical_coords(meta, 0)
-y_coords = physical_coords(meta, 1)
-z_coords = physical_coords(meta, 2)
+dx = metadata.get('dx', 1.0)
+dy = metadata.get('dy', 1.0)
+dz = metadata.get('dz', 1.0)
 
-x, y, z = np.meshgrid(x_coords, y_coords, z_coords, indexing='ij')
+# Read last frame
+line = data_lines[-1]
+temperature_values, SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = parse_frame(line, metadata)
 
+# Meshgrid for plotting (with actual physical coordinates)
+x, y, z = np.meshgrid(
+    np.arange(SIZE_X_AXIS) * dx,
+    np.arange(SIZE_Y_AXIS) * dy,
+    np.arange(SIZE_Z_AXIS) * dz,
+    indexing='ij'
+)
+
+# Filter out points the lowest temperature points
 min_temp = np.min(temperature_values)
 max_temp = np.max(temperature_values)
+temp_diff = max_temp - min_temp
 
 indices = temperature_values != min_temp
 x = x[indices]
@@ -38,7 +50,10 @@ z = z[indices]
 temperature_values = temperature_values[indices]
 
 
+
+# Create a 3D subplot with different opacity for different temperature ranges
 def subplot(fig, t_range, opacity=None, showlegend=False):
+    # Reduce dataset with temperature range
     subset_indices = (temperature_values >= t_range[0] * max_temp) & (temperature_values <= t_range[1] * max_temp)
     subset = temperature_values[subset_indices]
 
@@ -74,17 +89,17 @@ t_ranges = [(0.3, 0.9), (0.9, 1.0)]
 for t_range in t_ranges:
     subplot(fig, t_range)
 
-frame = 0
+frame = num_lines - 1
 fig.update_layout(
     showlegend=False,
-    scene=dict(
-        xaxis_title=f"x (L={L_X})",
-        yaxis_title=f"y (L={L_Y})",
-        zaxis_title=f"z (L={L_Z})",
-    ),
     width=1000,
     height=1000,
-    title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
+    title=generate_title(metadata, frame=frame),
+    scene=dict(
+        xaxis_title=f"x (dx={dx:.6f})",
+        yaxis_title=f"y (dy={dy:.6f})",
+        zaxis_title=f"z (dz={dz:.6f})",
+    ),
 )
 
 output_filename = f"heatmap_3d.png"
