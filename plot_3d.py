@@ -1,86 +1,91 @@
 import plotly.graph_objects as go
 import plotly.io as pio
 import numpy as np
+
 import sys
 
-from heat_io import iter_frames, parse_3d, to_points_3d
-
+# Get data file
 if len(sys.argv) < 2:
-    print("Export 3D simulation to picture")
+    print("Export simulation x y T to picture (if one line) or gif (if multiple lines)")
     print(f"Usage: {sys.argv[0]} <file.data>")
-    sys.exit(1)
+    exit(1)
 
 data_file = sys.argv[1]
 
-# Read the last frame
-last_line = None
-for _, line in iter_frames(data_file):
-    last_line = line
-if last_line is None:
-    print("Empty file")
-    sys.exit(1)
+# Read file
+fo = open(data_file, "r")
+line = fo.readlines()[-1]
+fo.close()
 
-frame = parse_3d(last_line)
+SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = map(int, line.split()[:3])
 
-# Obtain flat (xs, ys, zs, temps) in canonical C-order (z fastest).
-xs, ys, zs, temps = to_points_3d(frame)
+data = np.array(list(map(float, line.split()[3:])))
+temperature_values = data.reshape((SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS))
 
-# Filter out the lowest temperature points so the plot is legible.
-min_temp = float(temps.min())
-max_temp = float(temps.max())
+# Meshgrid for plotting
+x, y, z = np.meshgrid(range(SIZE_X_AXIS), range(SIZE_Y_AXIS), range(SIZE_Z_AXIS), indexing='ij')
 
-mask = temps != min_temp
-x_pts = xs[mask]
-y_pts = ys[mask]
-z_pts = zs[mask]
-t_pts = temps[mask]
+# Filter out points the lowest temperature points
+min_temp = np.min(temperature_values)
+max_temp = np.max(temperature_values)
+temp_diff = max_temp - min_temp
+
+indices = temperature_values != min_temp
+x = x[indices]
+y = y[indices]
+z = z[indices]
+temperature_values = temperature_values[indices]
 
 
-def add_trace(fig: go.Figure, t_range: tuple[float, float],
-              opacity: float = None, showlegend: bool = False):
-    subset_mask = (t_pts >= t_range[0] * max_temp) & (t_pts <= t_range[1] * max_temp)
-    subset = t_pts[subset_mask]
-    if subset.size == 0:
+# Create a 3D subplot with different opacity for different temperature ranges
+def subplot(fig, t_range, opacity=None, showlegend=False):
+    # Reduce dataset with temperature range
+    subset_indices = (temperature_values >= t_range[0] * max_temp) & (temperature_values <= t_range[1] * max_temp)
+    subset = temperature_values[subset_indices]
+
+    if len(subset) == 0:
         return
 
-    if opacity is None:
-        opacity = float(np.mean(subset) ** 2 / max_temp ** 2 * 0.8)
+    if not opacity:
+        opacity = np.mean(subset)**2 / max_temp**2 * 0.8
         print(opacity)
 
     fig.add_trace(
         go.Scatter3d(
-            x=x_pts[subset_mask],
-            y=y_pts[subset_mask],
-            z=z_pts[subset_mask],
+            x=x[subset_indices].flatten(),
+            y=y[subset_indices].flatten(),
+            z=z[subset_indices].flatten(),
             mode="markers",
             marker=dict(
                 size=5,
-                color=subset,
+                color=subset.flatten(),
                 colorscale="plasma",
                 colorbar=dict(title="Temperature") if showlegend else None,
             ),
             opacity=opacity,
             showlegend=showlegend,
-            hovertext=[f"Temperature: {temp:.2f}" for temp in subset],
-        )
-    )
+            hovertext=[f"Temperature: {temp:.2f}" for temp in subset.flatten()],
+        ))
 
 
 fig = go.Figure()
-add_trace(fig, (0.00, 1.0), opacity=0.07, showlegend=True)
+subplot(fig, (0.00, 1.0), opacity=0.07, showlegend=True)
 
-for t_range in [(0.3, 0.9), (0.9, 1.0)]:
-    add_trace(fig, t_range)
+t_ranges = [(0.3, 0.9), (0.9, 1.0)]
+for t_range in t_ranges:
+    subplot(fig, t_range)
 
-frame_idx = 0
+frame = 0
 fig.update_layout(
     showlegend=False,
+    # xaxis_title="x",
+    # yaxis_title="y",
     width=1000,
     height=1000,
-    title=f"Heat Equation 3D - timestep {frame_idx}" if frame_idx else "Heat Equation 3D",
+    title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
 )
 
-output_filename = "heatmap_3d.png"
+output_filename = f"heatmap_3d.png"
 pio.write_image(fig, output_filename, format="png")
 print(f"Heatmap 3D saved at \"{output_filename}\"")
 

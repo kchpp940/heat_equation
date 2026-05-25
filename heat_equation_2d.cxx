@@ -44,7 +44,7 @@ void write_results(vector<vector<double>> u, size_t step)
     size_t len_x = u.size() - 2;
     size_t len_y = u[0].size() - 2;
 
-    out_file << len_x << " " << len_y;
+    out_file << len_x << " " << len_y << " ";
 
     for (size_t i = 1; i < len_x + 1; ++i) {
         for (size_t j = 1; j < len_y + 1; ++j) {
@@ -125,40 +125,104 @@ void set_init_conditions(vector<vector<double>> &u)
     }
 }
 
+// ============================================================================
+// Boundary Topology Reference (2D)
+// ============================================================================
+//
+// Grid layout:
+//   Interior: i ∈ [1, NB_X],  j ∈ [1, NB_Y]
+//   Ghost:    i = 0, i = NB_X+1,  j = 0, j = NB_Y+1
+//
+// Faces (written first, interior ranges only, corners excluded):
+//   X face (i=0):      u[0][j]       j ∈ [1, NB_Y]   source: ux0 / u[NB_X][j]
+//   X face (i=NB_X+1): u[NB_X+1][j]  j ∈ [1, NB_Y]   source: uxa / u[1][j]
+//   Y face (j=0):      u[i][0]       i ∈ [1, NB_X]   source: uy0 / u[i][NB_Y]
+//   Y face (j=NB_Y+1): u[i][NB_Y+1]  i ∈ [1, NB_X]   source: uya / u[i][1]
+//
+// Corners (written last, explicit diagonal copies for periodic):
+//   (0,0)          ← uy0      / u[NB_X][NB_Y]
+//   (0,NB_Y+1)     ← uya      / u[NB_X][1]
+//   (NB_X+1,0)     ← uy0      / u[1][NB_Y]
+//   (NB_X+1,NB_Y+1)← uya      / u[1][1]
+//
+// Rule: face loops use [1, NB_*] to exclude corners; corners are set last.
+// ============================================================================
+
+// ---- 2D boundary helpers: face interiors ----
+
+static inline void bc_face_x_interior(vector<vector<double>> &u, double val_x0, double val_xa)
+{
+    for (size_t j = 1; j < NB_Y + 1; ++j) {
+        u[0][j] = val_x0;
+        u[NB_X + 1][j] = val_xa;
+    }
+}
+
+static inline void bc_face_x_interior_periodic(vector<vector<double>> &u)
+{
+    for (size_t j = 1; j < NB_Y + 1; ++j) {
+        u[0][j] = u[NB_X][j];
+        u[NB_X + 1][j] = u[1][j];
+    }
+}
+
+static inline void bc_face_y_interior(vector<vector<double>> &u, double val_y0, double val_ya)
+{
+    for (size_t i = 1; i < NB_X + 1; ++i) {
+        u[i][0] = val_y0;
+        u[i][NB_Y + 1] = val_ya;
+    }
+}
+
+static inline void bc_face_y_interior_periodic(vector<vector<double>> &u)
+{
+    for (size_t i = 1; i < NB_X + 1; ++i) {
+        u[i][0] = u[i][NB_Y];
+        u[i][NB_Y + 1] = u[i][1];
+    }
+}
+
+// ---- 2D boundary helpers: corners ----
+
+static inline void bc_corners(vector<vector<double>> &u, double val_y0, double val_ya)
+{
+    u[0][0]             = val_y0;
+    u[0][NB_Y + 1]      = val_ya;
+    u[NB_X + 1][0]      = val_y0;
+    u[NB_X + 1][NB_Y + 1] = val_ya;
+}
+
+static inline void bc_corners_periodic(vector<vector<double>> &u)
+{
+    u[0][0]             = u[NB_X][NB_Y];
+    u[0][NB_Y + 1]      = u[NB_X][1];
+    u[NB_X + 1][0]      = u[1][NB_Y];
+    u[NB_X + 1][NB_Y + 1] = u[1][1];
+}
+
 /* Set initial boundary conditions
+ *
  * u : the current state of the heatmap
  */
 void set_boundary_conditions(vector<vector<double>> &u)
 {
-    double ux0 = 40;
-    double uxa = 40;
-    double uy0 = 40;
-    double uya = 40;
+    double ux0 = 40, uxa = 40;
+    double uy0 = 40, uya = 40;
 
-    for (size_t j = 0; j < NB_Y + 2; ++j) {
-        u[0][j] = ux0;
-        u[NB_X + 1][j] = uxa;
-    }
-    for (size_t i = 0; i < NB_X + 2; ++i) {
-        u[i][0] = uy0;
-        u[i][NB_Y + 1] = uya;
-    }
+    bc_face_x_interior(u, ux0, uxa);
+    bc_face_y_interior(u, uy0, uya);
+    bc_corners(u, uy0, uya);
 }
 
 /* Update the boundaries to ensure the periodicity of the simulation
+ *
  * u : the current state of the heatmap
  */
 void update_periodic_boundaries(vector<vector<double>> &u)
 {
-    // Copy from one side the other
-    for (size_t i = 0; i < NB_X + 2; ++i) {
-        u[i][0] = u[i][NB_Y];
-        u[i][NB_Y + 1] = u[i][1];
-    }
-    for (size_t j = 0; j < NB_Y + 2; ++j) {
-        u[0][j] = u[NB_X][j];
-        u[NB_X + 1][j] = u[1][j];
-    }
+    bc_face_x_interior_periodic(u);
+    bc_face_y_interior_periodic(u);
+    bc_corners_periodic(u);
 }
 
 /* Update the boundaries to ensure the periodicity of the simulation
