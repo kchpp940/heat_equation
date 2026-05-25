@@ -5,12 +5,13 @@
 #include <iostream>
 #include <vector>
 
+#include "heat_stats.h"
+
 // Defaults
 double NB_X = 80.0;
 double NB_T = 5000.0;
 double D = 2.3 * 1e-5;
 double DT = 0.1;
-
 
 bool USE_FINITE_VOLUME_METHOD = false;
 
@@ -37,20 +38,6 @@ int print_usage(char *exec)
            " -h, --help Show this message and exit\n",
            NB_X, NB_T, D, out_filename.c_str());
     return 0;
-}
-
-/* compute the total temperature in the simulation
- * u : the current state of the heatmap
- * t : the current time step of simulation
- * sum : total heat of simulation
- */
-double compute_total_temp(vector<vector<double>> u, size_t t)
-{
-    double sum = 0.0;
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        sum += u[t][i];
-    }
-    return sum;
 }
 
 // void set_init_conditions(vector<vector<double>> &u){
@@ -176,8 +163,10 @@ int main(int argc, char *argv[])
 
     // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
-    double initial_temp = compute_total_temp(u, 0);
-    printf("Initial total temperature   : %.7e\n", initial_temp);
+    SimulationStats stats(1, out_filename, DX);
+    double initial_grid_sum = compute_total_heat_1d(u[0], static_cast<size_t>(NB_X));
+    stats.set_initial_heat(initial_grid_sum);
+    printf("Initial total temperature   : %.7e\n", initial_grid_sum);
 
     // Iterate
     for (size_t t = 0; t < NB_T - 1; ++t) {
@@ -195,13 +184,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    // Ensure mass conservation
-    double total_temp = compute_total_temp(u, NB_T - 1);
-    double mass_change = fabs(initial_temp - total_temp);
-    printf("Total temperature at t=%.0f : %.7e, change in mass: %.1e (should be close to 0)\n",
-           NB_T, total_temp, mass_change);
-
-    // Output
+    // Output - record each frame via stats interface
     std::ofstream out_file(out_filename);
     if (!out_file.is_open()) {
         cerr << "Error opening output file\n";
@@ -209,13 +192,29 @@ int main(int argc, char *argv[])
     }
 
     for (size_t j = 0; j < NB_T; ++j) {
+        double t_min, t_max;
+        compute_min_max_temp_1d(u[j], static_cast<size_t>(NB_X), t_min, t_max);
+        double cur_heat = compute_total_heat_1d(u[j], static_cast<size_t>(NB_X));
+        if (j == NB_T - 1) {
+            stats.record_frame_with_conservation_check(cur_heat, t_min, t_max, j);
+        } else {
+            stats.record_frame_on_write(cur_heat, t_min, t_max, j);
+        }
         for (size_t i = 0; i < NB_X + 2; ++i) {
             out_file << setprecision(3) << u[j][i] << " ";
         }
         out_file << "\n";
     }
 
+    size_t final_t = static_cast<size_t>(NB_T - 1);
+    double final_heat = compute_total_heat_1d(u[final_t], static_cast<size_t>(NB_X));
+    double final_min, final_max;
+    compute_min_max_temp_1d(u[final_t], static_cast<size_t>(NB_X), final_min, final_max);
+    stats.finalize(final_heat, final_min, final_max);
+
     cout << "Results written to " << out_filename << "\n";
+
+    stats.print_summary();
 
     return 0;
 }

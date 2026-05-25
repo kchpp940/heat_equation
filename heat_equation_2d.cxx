@@ -5,6 +5,8 @@
 #include <iostream>
 #include <vector>
 
+#include "heat_stats.h"
+
 // Defaults
 double NB_X = 200;
 double NB_Y = 200;
@@ -20,72 +22,19 @@ bool USE_FINITE_VOLUME_METHOD = false;
 int write_interval = 0;
 std::string out_filename = "output.txt";
 
-std::string BOUNDARY_MODE = "periodic";
-std::string INIT_MODE = "circle";
-
-double BC_UX0 = 40.0;
-double BC_UXA = 40.0;
-double BC_UY0 = 40.0;
-double BC_UYA = 40.0;
-
-double INIT_TEMP = 100.0;
-double INIT_CENTER_X = 0;
-double INIT_CENTER_Y = 0;
-double INIT_RADIUS = 0;
-
 using std::cout, std::cerr;
 using std::min, std::sqrt;
 using std::setprecision;
 using std::stod;
 using std::vector;
 
-/* Write metadata header
- * dx, dy : spatial step sizes
- * dt : time step size
- * d : thermal diffusivity
- */
-void write_metadata(double dx, double dy, double dt, double d)
-{
-    std::ofstream out_file;
-    out_file.open(out_filename, std::ios::app);
-
-    if (!out_file.is_open()) {
-        cerr << "Error opening output file for metadata\n";
-        exit(1);
-    }
-
-    out_file << "# HEAT_METADATA_V1\n";
-    out_file << "# format_version: 1\n";
-    out_file << "# dims: 2\n";
-    out_file << "# nb_x: " << (size_t)NB_X << "\n";
-    out_file << "# nb_y: " << (size_t)NB_Y << "\n";
-    out_file << "# nb_t: " << (size_t)NB_T << "\n";
-    out_file << "# dx: " << setprecision(10) << dx << "\n";
-    out_file << "# dy: " << setprecision(10) << dy << "\n";
-    out_file << "# dt: " << setprecision(10) << dt << "\n";
-    out_file << "# d: " << setprecision(10) << d << "\n";
-    out_file << "# boundary_mode: " << BOUNDARY_MODE << "\n";
-    out_file << "# bc_x: " << BOUNDARY_MODE << "\n";
-    out_file << "# bc_y: " << BOUNDARY_MODE << "\n";
-    out_file << "# bc_ux0: " << setprecision(10) << BC_UX0 << "\n";
-    out_file << "# bc_uxa: " << setprecision(10) << BC_UXA << "\n";
-    out_file << "# bc_uy0: " << setprecision(10) << BC_UY0 << "\n";
-    out_file << "# bc_uya: " << setprecision(10) << BC_UYA << "\n";
-    out_file << "# init_mode: " << INIT_MODE << "\n";
-    out_file << "# init_temp: " << setprecision(10) << INIT_TEMP << "\n";
-    out_file << "# init_center_x: " << setprecision(10) << INIT_CENTER_X << "\n";
-    out_file << "# init_center_y: " << setprecision(10) << INIT_CENTER_Y << "\n";
-    out_file << "# init_radius: " << setprecision(10) << INIT_RADIUS << "\n";
-    out_file << "# END_METADATA\n";
-
-    out_file.close();
-}
-
 /* Write results
  * u : the state of the heatmap at step step
  * step : time step of simulation
+ * stats : simulation stats object to update
+ * check_conservation : whether to check mass conservation
  */
-void write_results(vector<vector<double>> u, size_t step)
+void write_results(vector<vector<double>> u, size_t step, SimulationStats& stats, bool check_conservation)
 {
     // Output
     std::ofstream out_file;
@@ -108,7 +57,14 @@ void write_results(vector<vector<double>> u, size_t step)
     }
     out_file << "\n";
 
-    printf("t=%ld written to %s\n", step, out_filename.c_str());
+    double cur_heat = compute_total_heat_2d(u, static_cast<size_t>(NB_X), static_cast<size_t>(NB_Y));
+    double t_min, t_max;
+    compute_min_max_temp_2d(u, static_cast<size_t>(NB_X), static_cast<size_t>(NB_Y), t_min, t_max);
+    if (check_conservation) {
+        stats.record_frame_with_conservation_check(cur_heat, t_min, t_max, step);
+    } else {
+        stats.record_frame_on_write(cur_heat, t_min, t_max, step);
+    }
 }
 
 /* Helper function : print usage */
@@ -131,49 +87,22 @@ int print_usage(char *exec)
     return 0;
 }
 
-/* compute the total temperature in the simulation
- * u : the current state of the heatmap
- * sum : total heat of simulation
- */
-double compute_total_temp(vector<vector<double>> u)
-{
-    double sum = 0.0;
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t j = 1; j < NB_Y + 1; ++j) {
-            sum += u[i][j];
-        }
-    }
-    return sum;
-}
-
-/* Ensure mass conservation : ensure that the total temperature stays the same during simulation
- * initial_temp : total temperature of simulation at step 0
- * u : the current state of the heatmap
- * t : time step of simulation
- */
-void ensure_mass_conservation(double initial_temp, vector<vector<double>> const &u, size_t t)
-{
-    double total_temp = compute_total_temp(u);
-    double mass_change = fabs(initial_temp - total_temp);
-    printf("t=%ld Total temperature : %.7e, change in mass: %.1e (should be close to 0)\n", t,
-           total_temp, mass_change);
-}
-
 /* Set initial conditions of simulation
  * u : the current state of the heatmap
  */
 void set_init_conditions(vector<vector<double>> &u)
 {
-    INIT_CENTER_X = (NB_X + 1) / 2.0;
-    INIT_CENTER_Y = (NB_Y + 1) / 2.0;
-    INIT_RADIUS = min(INIT_CENTER_X, INIT_CENTER_Y) / 4;
+    // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
+    double center_x = (NB_X + 1) / 2.0;
+    double center_y = (NB_Y + 1) / 2.0;
+    double radius = min(center_x, center_y) / 4;
 
     for (size_t i = 0; i < NB_X + 2; ++i) {
         for (size_t j = 0; j < NB_Y + 2; ++j) {
             double distance =
-                sqrt((i - INIT_CENTER_X) * (i - INIT_CENTER_X) + (j - INIT_CENTER_Y) * (j - INIT_CENTER_Y));
-            if (distance <= INIT_RADIUS) {
-                u[i][j] = INIT_TEMP;
+                sqrt((i - center_x) * (i - center_x) + (j - center_y) * (j - center_y));
+            if (distance <= radius) {
+                u[i][j] = 100.0;
             }
         }
     }
@@ -184,13 +113,18 @@ void set_init_conditions(vector<vector<double>> &u)
  */
 void set_boundary_conditions(vector<vector<double>> &u)
 {
+    double ux0 = 40;
+    double uxa = 40;
+    double uy0 = 40;
+    double uya = 40;
+
     for (size_t j = 0; j < NB_Y + 2; ++j) {
-        u[0][j] = BC_UX0;
-        u[NB_X + 1][j] = BC_UXA;
+        u[0][j] = ux0;
+        u[NB_X + 1][j] = uxa;
     }
     for (size_t i = 0; i < NB_X + 2; ++i) {
-        u[i][0] = BC_UY0;
-        u[i][NB_Y + 1] = BC_UYA;
+        u[i][0] = uy0;
+        u[i][NB_Y + 1] = uya;
     }
 }
 
@@ -293,19 +227,12 @@ int main(int argc, char *argv[])
         cerr << "Error opening output file\n";
         exit(1);
     }
-    out_file.close();
 
     /* Code */
     double DX = 1 / (NB_X + 1);
     double DY = 1 / (NB_Y + 1);
     DX2 = DX * DX;
     DY2 = DY * DY;
-
-    INIT_CENTER_X = (NB_X + 1) / 2.0;
-    INIT_CENTER_Y = (NB_Y + 1) / 2.0;
-    INIT_RADIUS = min(INIT_CENTER_X, INIT_CENTER_Y) / 4;
-
-    write_metadata(DX, DY, DT, D);
 
     // Ensure stability
     // double DT = (DX2 * DY2) / (2 * D * (DX2 + DY2)) * 0.5;
@@ -342,12 +269,14 @@ int main(int argc, char *argv[])
 
     vector<vector<double>> u_next(u);
 
-    double initial_temp = compute_total_temp(u);
-    printf("Initial total temperature       : %.7e\n", initial_temp);
+    SimulationStats stats(2, out_filename, DX, DY);
+    double initial_grid_sum = compute_total_heat_2d(u, static_cast<size_t>(NB_X), static_cast<size_t>(NB_Y));
+    stats.set_initial_heat(initial_grid_sum);
+    printf("Initial total temperature       : %.7e\n", initial_grid_sum);
 
     // Output
     if (write_interval)
-        write_results(u, 0);
+        write_results(u, 0, stats, false);
 
     // Iterate
     double a = D * DT / DX2;
@@ -378,15 +307,20 @@ int main(int argc, char *argv[])
         }
         u.swap(u_next);
 
-        // Output
+        // Output - all stats handling is inside write_results via stats interface
         if (write_interval && t % write_interval == 0 && t != 0) {
-            ensure_mass_conservation(initial_temp, u, t);
-            write_results(u, t);
+            write_results(u, t, stats, true);
         }
     }
 
-    ensure_mass_conservation(initial_temp, u, (size_t)NB_T);
-    write_results(u, NB_T);
+    // Final statistics - via stats interface only
+    double final_heat = compute_total_heat_2d(u, static_cast<size_t>(NB_X), static_cast<size_t>(NB_Y));
+    double final_min, final_max;
+    compute_min_max_temp_2d(u, static_cast<size_t>(NB_X), static_cast<size_t>(NB_Y), final_min, final_max);
+    write_results(u, static_cast<size_t>(NB_T), stats, true);
+    stats.finalize(final_heat, final_min, final_max);
+
+    stats.print_summary();
 
     return 0;
 }

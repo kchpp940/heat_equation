@@ -3,9 +3,6 @@ import plotly.io as pio
 import numpy as np
 
 import sys
-import os
-
-from heat_io import read_heat_data, parse_frame, generate_title
 
 # Get data file
 if len(sys.argv) < 2:
@@ -14,29 +11,19 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
-base_name = os.path.basename(data_file)
 
-print("Reading data file ...", end="\r")
-metadata, data_lines, has_metadata = read_heat_data(data_file, expected_dims=3)
-num_lines = len(data_lines)
-print(f"Number of data frames : {num_lines}")
-print(f"Format: {'new (with metadata)' if has_metadata else 'legacy (compatible)'}")
+# Read file
+fo = open(data_file, "r")
+line = fo.readlines()[-1]
+fo.close()
 
-dx = metadata.get('dx', 1.0)
-dy = metadata.get('dy', 1.0)
-dz = metadata.get('dz', 1.0)
+SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = map(int, line.split()[:3])
 
-# Read last frame
-line = data_lines[-1]
-temperature_values, SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = parse_frame(line, metadata)
+data = np.array(list(map(float, line.split()[3:])))
+temperature_values = data.reshape((SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS))
 
-# Meshgrid for plotting (with actual physical coordinates)
-x, y, z = np.meshgrid(
-    np.arange(SIZE_X_AXIS) * dx,
-    np.arange(SIZE_Y_AXIS) * dy,
-    np.arange(SIZE_Z_AXIS) * dz,
-    indexing='ij'
-)
+# Meshgrid for plotting
+x, y, z = np.meshgrid(range(SIZE_X_AXIS), range(SIZE_Y_AXIS), range(SIZE_Z_AXIS), indexing='ij')
 
 # Filter out points the lowest temperature points
 min_temp = np.min(temperature_values)
@@ -48,7 +35,6 @@ x = x[indices]
 y = y[indices]
 z = z[indices]
 temperature_values = temperature_values[indices]
-
 
 
 # Create a 3D subplot with different opacity for different temperature ranges
@@ -89,17 +75,14 @@ t_ranges = [(0.3, 0.9), (0.9, 1.0)]
 for t_range in t_ranges:
     subplot(fig, t_range)
 
-frame = num_lines - 1
+frame = 0
 fig.update_layout(
     showlegend=False,
+    # xaxis_title="x",
+    # yaxis_title="y",
     width=1000,
     height=1000,
-    title=generate_title(metadata, frame=frame),
-    scene=dict(
-        xaxis_title=f"x (dx={dx:.6f})",
-        yaxis_title=f"y (dy={dy:.6f})",
-        zaxis_title=f"z (dz={dz:.6f})",
-    ),
+    title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
 )
 
 output_filename = f"heatmap_3d.png"
