@@ -5,27 +5,19 @@
 #include <iostream>
 #include <vector>
 
-#include "boundary.h"
-
 // Defaults
 double NB_X = 200;
 double NB_Y = 200;
 double NB_T = 2000;
 double D = 2.3e-5;
 double DT = 0.001;
+double L_X = 1.0;
+double L_Y = 1.0;
 
 double DX2;
 double DY2;
 
 bool USE_FINITE_VOLUME_METHOD = false;
-
-BoundaryMode BC_X = BOUNDARY_PERIODIC;
-BoundaryMode BC_Y = BOUNDARY_PERIODIC;
-
-double STATIC_U_X0 = 40.0;
-double STATIC_U_XA = 40.0;
-double STATIC_U_Y0 = 40.0;
-double STATIC_U_YA = 40.0;
 
 int write_interval = 0;
 std::string out_filename = "output.txt";
@@ -34,7 +26,6 @@ using std::cout, std::cerr;
 using std::min, std::sqrt;
 using std::setprecision;
 using std::stod;
-using std::string;
 using std::vector;
 
 /* Write results
@@ -67,45 +58,11 @@ void write_results(vector<vector<double>> u, size_t step)
     printf("t=%ld written to %s\n", step, out_filename.c_str());
 }
 
-/* Write metadata header to the output file.
- * The header line starts with "#META" so old readers that only look at
- * the first numeric fields of each data line remain compatible.
- * Tools aware of this format can parse bc-* / static-* key=value pairs.
- *
- * Must be called exactly once, right after clearing / opening the output
- * file and before any write_results() call.
- */
-void write_metadata_2d()
-{
-    std::ofstream m(out_filename, std::ios::app);
-    if (!m.is_open()) {
-        cerr << "Error opening output file for metadata\n";
-        exit(1);
-    }
-    m << "#META dim=2"
-      << " nb_x=" << NB_X
-      << " nb_y=" << NB_Y
-      << " nb_t=" << NB_T
-      << " D=" << D
-      << " dt=" << DT
-      << " method=" << (USE_FINITE_VOLUME_METHOD ? "fvm" : "fem")
-      << " bc_x=" << boundary_mode_name(BC_X)
-      << " bc_y=" << boundary_mode_name(BC_Y);
-    if (BC_X == BOUNDARY_STATIC)
-        m << " static_ux0=" << STATIC_U_X0
-          << " static_uxa=" << STATIC_U_XA;
-    if (BC_Y == BOUNDARY_STATIC)
-        m << " static_uy0=" << STATIC_U_Y0
-          << " static_uya=" << STATIC_U_YA;
-    m << "\n";
-    m.close();
-}
-
 /* Helper function : print usage */
 int print_usage(char *exec)
 {
     printf("Heat Equation 2D\n");
-    printf("Usage : %s [-vxytdowh]\n", exec);
+    printf("Usage : %s [-vxytdXYowh]\n", exec);
     printf("\n");
     printf("Options : \n"
            " -v Use Finite Volume Method. Default : Finite Element Method.\n"
@@ -113,18 +70,13 @@ int print_usage(char *exec)
            " -y Set the number of spatial grid points in the Y axis. Default : %.0f\n"
            " -t Set the number of temporal grid points. Default : %.0f\n"
            " -d Set the thermal diffusivity coefficient. Default : %.2e\n"
+           " -X Set the physical length of the domain in X. Default : %.1f\n"
+           " -Y Set the physical length of the domain in Y. Default : %.1f\n"
            " -o Set the output filename. Default : %s\n"
            " -w Set the interval between each data write. Default : only write final result"
            "\n"
-           " --bc-x Boundary mode in the X axis (static|periodic|adiabatic). Default : periodic\n"
-           " --bc-y Boundary mode in the Y axis (static|periodic|adiabatic). Default : periodic\n"
-           " --static-ux0 Static boundary value at x=0. Default : %.1f\n"
-           " --static-uxa Static boundary value at x=X. Default : %.1f\n"
-           " --static-uy0 Static boundary value at y=0. Default : %.1f\n"
-           " --static-uya Static boundary value at y=Y. Default : %.1f\n"
            " -h, --help Show this message and exit\n",
-           NB_X, NB_Y, NB_T, D, out_filename.c_str(),
-           STATIC_U_X0, STATIC_U_XA, STATIC_U_Y0, STATIC_U_YA);
+           NB_X, NB_Y, NB_T, D, L_X, L_Y, out_filename.c_str());
     return 0;
 }
 
@@ -177,83 +129,43 @@ void set_init_conditions(vector<vector<double>> &u)
     }
 }
 
-/* Update the boundaries according to the configured modes.
- * Ghost cells are updated in three phases to avoid ambiguity when axes
- * use different boundary strategies:
- *   Phase 1 - faces (edges excluding corners)
- *   Phase 2 - corners (four corners, using priority rules)
- *
- * Priority for corner combination: STATIC > PERIODIC > ADIABATIC.
- * When two axes are both STATIC with different values, their values
- * are averaged.  When only one axis is STATIC it dominates.
- * When no STATIC but PERIODIC exists, the value is taken from the
- * opposite interior cell.  When both are ADIABATIC the nearest
- * interior cell is mirrored.
+/* Set initial boundary conditions
+ * u : the current state of the heatmap
  */
-void update_boundaries(vector<vector<double>> &u)
+void set_boundary_conditions(vector<vector<double>> &u)
 {
-    // --- Phase 1: faces (edges excluding corners) ---
+    double ux0 = 40;
+    double uxa = 40;
+    double uy0 = 40;
+    double uya = 40;
 
-    // X faces: i=0 and i=NB_X+1, j in [1, NB_Y]
-    switch (BC_X) {
-        case BOUNDARY_STATIC:
-            for (size_t j = 1; j < NB_Y + 1; ++j) {
-                u[0][j] = STATIC_U_X0;
-                u[NB_X + 1][j] = STATIC_U_XA;
-            }
-            break;
-        case BOUNDARY_PERIODIC:
-            for (size_t j = 1; j < NB_Y + 1; ++j) {
-                u[0][j] = u[NB_X][j];
-                u[NB_X + 1][j] = u[1][j];
-            }
-            break;
-        case BOUNDARY_ADIABATIC:
-            for (size_t j = 1; j < NB_Y + 1; ++j) {
-                u[0][j] = u[1][j];
-                u[NB_X + 1][j] = u[NB_X][j];
-            }
-            break;
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        u[0][j] = ux0;
+        u[NB_X + 1][j] = uxa;
     }
-
-    // Y faces: j=0 and j=NB_Y+1, i in [1, NB_X]
-    switch (BC_Y) {
-        case BOUNDARY_STATIC:
-            for (size_t i = 1; i < NB_X + 1; ++i) {
-                u[i][0] = STATIC_U_Y0;
-                u[i][NB_Y + 1] = STATIC_U_YA;
-            }
-            break;
-        case BOUNDARY_PERIODIC:
-            for (size_t i = 1; i < NB_X + 1; ++i) {
-                u[i][0] = u[i][NB_Y];
-                u[i][NB_Y + 1] = u[i][1];
-            }
-            break;
-        case BOUNDARY_ADIABATIC:
-            for (size_t i = 1; i < NB_X + 1; ++i) {
-                u[i][0] = u[i][1];
-                u[i][NB_Y + 1] = u[i][NB_Y];
-            }
-            break;
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        u[i][0] = uy0;
+        u[i][NB_Y + 1] = uya;
     }
-
-    // --- Phase 2: corners ---
-    u[0][0] = corner_val_2d(
-        BC_X, 0, STATIC_U_X0, STATIC_U_XA, NB_X,
-        BC_Y, 0, STATIC_U_Y0, STATIC_U_YA, NB_Y, u);
-    u[0][NB_Y + 1] = corner_val_2d(
-        BC_X, 0, STATIC_U_X0, STATIC_U_XA, NB_X,
-        BC_Y, 1, STATIC_U_Y0, STATIC_U_YA, NB_Y, u);
-    u[NB_X + 1][0] = corner_val_2d(
-        BC_X, 1, STATIC_U_X0, STATIC_U_XA, NB_X,
-        BC_Y, 0, STATIC_U_Y0, STATIC_U_YA, NB_Y, u);
-    u[NB_X + 1][NB_Y + 1] = corner_val_2d(
-        BC_X, 1, STATIC_U_X0, STATIC_U_XA, NB_X,
-        BC_Y, 1, STATIC_U_Y0, STATIC_U_YA, NB_Y, u);
 }
 
-/* Compute a flux between two neighbouring cells
+/* Update the boundaries to ensure the periodicity of the simulation
+ * u : the current state of the heatmap
+ */
+void update_periodic_boundaries(vector<vector<double>> &u)
+{
+    // Copy from one side the other
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        u[i][0] = u[i][NB_Y];
+        u[i][NB_Y + 1] = u[i][1];
+    }
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        u[0][j] = u[NB_X][j];
+        u[NB_X + 1][j] = u[1][j];
+    }
+}
+
+/* Update the boundaries to ensure the periodicity of the simulation
  * u : the current state of the heatmap
  * i : indice in the x axis of the cell to be computed
  * j : indice in the y axis of the cell to be computed
@@ -284,22 +196,18 @@ double F(vector<vector<double>> const &u, int i, int j, int orient_x, int orient
 int main(int argc, char *argv[])
 {
     /* Argument parsing */
-    const char *short_options = "hvx:y:t:d:o:w:";
+    const char *short_options = "hvx:y:t:d:X:Y:o:w:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
         { "spatial_x_points", required_argument, 0, 'x' },
         { "spatial_y_points", required_argument, 0, 'y' },
         { "temporal_points", required_argument, 0, 't' },
         { "thermal_diffusivity_coefficient", required_argument, 0, 'd' },
+        { "length_x", required_argument, 0, 'X' },
+        { "length_y", required_argument, 0, 'Y' },
         { "output_filename", required_argument, nullptr, 'o' },
         { "write_interval", required_argument, nullptr, 'w' },
         { "help", no_argument, nullptr, 'h' },
-        { "bc-x", required_argument, nullptr, 301 },
-        { "bc-y", required_argument, nullptr, 302 },
-        { "static-ux0", required_argument, nullptr, 303 },
-        { "static-uxa", required_argument, nullptr, 304 },
-        { "static-uy0", required_argument, nullptr, 305 },
-        { "static-uya", required_argument, nullptr, 306 },
         { nullptr, 0, nullptr, 0 }
     };
 
@@ -321,6 +229,12 @@ int main(int argc, char *argv[])
             case 'd':
                 D = stod(optarg);
                 break;
+            case 'X':
+                L_X = stod(optarg);
+                break;
+            case 'Y':
+                L_Y = stod(optarg);
+                break;
             case 'o':
                 out_filename = optarg;
                 break;
@@ -329,24 +243,6 @@ int main(int argc, char *argv[])
                 break;
             case 'v':
                 USE_FINITE_VOLUME_METHOD = true;
-                break;
-            case 301:
-                BC_X = parse_boundary_mode(optarg);
-                break;
-            case 302:
-                BC_Y = parse_boundary_mode(optarg);
-                break;
-            case 303:
-                STATIC_U_X0 = stod(optarg);
-                break;
-            case 304:
-                STATIC_U_XA = stod(optarg);
-                break;
-            case 305:
-                STATIC_U_Y0 = stod(optarg);
-                break;
-            case 306:
-                STATIC_U_YA = stod(optarg);
                 break;
             default:
                 cerr << "Unknown option\n";
@@ -360,12 +256,20 @@ int main(int argc, char *argv[])
         cerr << "Error opening output file\n";
         exit(1);
     }
+
+    out_file << "#META L_X=" << L_X
+             << " L_Y=" << L_Y
+             << " NB_X=" << (size_t)NB_X
+             << " NB_Y=" << (size_t)NB_Y
+             << " D=" << D
+             << " DT=" << DT
+             << " NB_T=" << (size_t)NB_T
+             << "\n";
     out_file.close();
-    write_metadata_2d();
 
     /* Code */
-    double DX = 1 / (NB_X + 1);
-    double DY = 1 / (NB_Y + 1);
+    double DX = L_X / (NB_X + 1);
+    double DY = L_Y / (NB_Y + 1);
     DX2 = DX * DX;
     DY2 = DY * DY;
 
@@ -385,6 +289,8 @@ int main(int argc, char *argv[])
          << " method\n";
     cerr << "  Spatial Points X axis (nb_x)  : " << NB_X << "\n";
     cerr << "  Spatial Points Y axis (nb_y)  : " << NB_Y << "\n";
+    cerr << "  Physical length X (L_x)       : " << L_X << "\n";
+    cerr << "  Physical length Y (L_y)       : " << L_Y << "\n";
     cerr << "  Temporal Points (nb_t)        : " << NB_T << "\n";
     cerr << "  Thermal diffusivity (d)       : " << D << "\n";
     cerr << "  Step in x (dx)                : " << DX << "\n";
@@ -394,24 +300,13 @@ int main(int argc, char *argv[])
     if (write_interval)
         cerr << "  Write interval                : " << write_interval << "\n";
 
-    cerr << "  Boundary X                    : " << boundary_mode_name(BC_X) << "\n";
-    cerr << "  Boundary Y                    : " << boundary_mode_name(BC_Y) << "\n";
-    if (BC_X == BOUNDARY_STATIC) {
-        cerr << "    Static X values             : u(x=0)=" << STATIC_U_X0
-             << ", u(x=X)=" << STATIC_U_XA << "\n";
-    }
-    if (BC_Y == BOUNDARY_STATIC) {
-        cerr << "    Static Y values             : u(y=0)=" << STATIC_U_Y0
-             << ", u(y=Y)=" << STATIC_U_YA << "\n";
-    }
-
     cerr << "  Stability indicator           : " << stability << "\n\n";
 
     vector<vector<double>> u(NB_X + 2, vector<double>(NB_Y + 2, 0));
 
     // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
     set_init_conditions(u);
-    update_boundaries(u);
+    // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
     vector<vector<double>> u_next(u);
 
@@ -428,7 +323,7 @@ int main(int argc, char *argv[])
     double c = (1 - 2 * a - 2 * b);
 
     for (size_t t = 0; t < NB_T; ++t) {
-        update_boundaries(u);
+        update_periodic_boundaries(u);
 
         if (USE_FINITE_VOLUME_METHOD) {
             for (size_t j = 1; j < NB_Y + 1; ++j) {

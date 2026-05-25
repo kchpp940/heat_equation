@@ -9,7 +9,9 @@ import sys
 import os
 from tempfile import mkdtemp
 
-# Get data file
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from heat_io import read_simulation, physical_coords
+
 if len(sys.argv) < 2:
     print("Export simulation x y T to picture (if one line) or gif (if multiple lines)")
     print(f"Usage: {sys.argv[0]} <file.data>")
@@ -17,21 +19,30 @@ if len(sys.argv) < 2:
 
 data_file = sys.argv[1]
 
+meta, frames = read_simulation(data_file, ndim=2)
+L_X = float(meta.get("L_X", 1.0))
+L_Y = float(meta.get("L_Y", 1.0))
+x_coords = physical_coords(meta, 0)
+y_coords = physical_coords(meta, 1)
 
-def export_frame(line: str, output_filename: str, frame: str = None, min_t: float = None, max_t: float = None):
-    SIZE_Y_AXIS, SIZE_X_AXIS = map(int, line.split()[:2])
 
-    data = np.array(list(map(float, line.split()[2:])))
-    data = data.reshape((SIZE_Y_AXIS, SIZE_X_AXIS))
-
+def export_frame(data, output_filename: str, frame: str = None, min_t: float = None, max_t: float = None):
     fig = make_subplots(rows=1, cols=1, specs=[[{'type': 'heatmap'}]])
 
-    heatmap = go.Heatmap(z=data, colorscale='plasma', zmin=min_t, zmax=max_t)
+    heatmap = go.Heatmap(
+        z=data,
+        x=x_coords,
+        y=y_coords,
+        colorscale='plasma',
+        zmin=min_t,
+        zmax=max_t,
+        colorbar=dict(title="Temperature")
+    )
     fig.add_trace(heatmap, row=1, col=1)
 
     fig.update_layout(
-        xaxis_title="x (dx)",
-        yaxis_title="y (dy)",
+        xaxis_title=f"x (physical, L={L_X})",
+        yaxis_title=f"y (physical, L={L_Y})",
         width=1200,
         height=1200,
         title=f"Heat Equation 2D - timestep {frame}" if frame else f"Heat Equation 2D",
@@ -40,56 +51,39 @@ def export_frame(line: str, output_filename: str, frame: str = None, min_t: floa
     pio.write_image(fig, output_filename, format='png')
 
 
-# Read line count (data lines only, skip metadata / comment lines)
-with open(data_file, 'r') as file:
-    print("Reading lines count ...", end="\r")
-    num_lines = sum(1 for line in file if not line.startswith("#"))
-    print("Number of lines :", num_lines)
+num_lines = len(frames)
+print("Number of lines :", num_lines)
 
 if num_lines == 0:
-    print("Empty file (or only metadata)")
+    print("Empty file")
     exit(1)
 
-# Export one frame
 elif num_lines == 1:
     print("Export heatmap")
     out_filename = "heatmap_2d.png"
-
-    with open(data_file, 'r') as file:
-        line = file.readline()
-        while line.startswith("#"):
-            line = file.readline()
-        export_frame(line, out_filename)
-
+    export_frame(frames[0]["data"], out_filename)
     print(f"Heatmap exported as \"{out_filename}\"")
 
-# Export multiple frames (gif)
 else:
-
     output_directory = f"frames_{data_file}"
     if os.path.exists(output_directory):
         print(f"Folder exists already : {output_directory}")
-        if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
-        else: exit(1)
+        if input("Overwrite ? [y/N] ") == "y":
+            shutil.rmtree(output_directory)
+        else:
+            exit(1)
 
     os.makedirs(output_directory)
-
     print(f"Export heatmap frames to folder \"{output_directory}\"")
 
-    frame = 0
-    with open(data_file, 'r') as file:
-        for line in file:
-            if line.startswith("#"):
-                continue  # skip metadata / comment lines
-            if frame == 0:
-                data = np.array(list(map(float, line.split()[2:])))
-                min_t = data.min() # Should be 0
-                max_t = data.max() * 1.05
+    for frame_idx, frame_data in enumerate(frames):
+        if frame_idx == 0:
+            data = frame_data["data"]
+            min_t = data.min()
+            max_t = data.max() * 1.05
 
-            print(f"Export frame {frame: 4d}/{num_lines}", end='\r')
-            frame_filename = os.path.join(output_directory, f'frame_{frame:04d}.png')
-            export_frame(line, frame_filename, frame=frame, min_t=min_t, max_t=max_t)
-            frame += 1
+        print(f"Export frame {frame_idx: 4d}/{num_lines}", end='\r')
+        frame_filename = os.path.join(output_directory, f'frame_{frame_idx:04d}.png')
+        export_frame(frame_data["data"], frame_filename, frame=frame_idx, min_t=min_t, max_t=max_t)
 
-    # shutil.rmtree(output_directory)
     print("Exporting animation frames complete.")
