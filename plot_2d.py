@@ -16,6 +16,7 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
+data_basename = os.path.splitext(os.path.basename(data_file))[0]
 
 
 def export_frame(line: str, output_filename: str, frame: str = None, min_t: float = None, max_t: float = None):
@@ -53,7 +54,7 @@ if num_lines == 0:
 # Export one frame
 elif num_lines == 1:
     print("Export heatmap")
-    out_filename = "heatmap_2d.png"
+    out_filename = f"heatmap_2d_{data_basename}.png"
 
     with open(data_file, 'r') as file:
         line = file.readline()
@@ -64,7 +65,7 @@ elif num_lines == 1:
 # Export multiple frames (gif)
 else:
 
-    output_directory = f"frames_{data_file}"
+    output_directory = f"frames_{data_basename}"
     if os.path.exists(output_directory):
         print(f"Folder exists already : {output_directory}")
         if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)

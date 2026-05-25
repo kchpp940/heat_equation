@@ -3,7 +3,10 @@
 #include <getopt.h>
 #include <iomanip>
 #include <iostream>
+#include <string>
 #include <vector>
+
+#include "arg_parse.hxx"
 
 double NB_X = 100;
 double NB_Y = 100;
@@ -24,7 +27,6 @@ std::string out_filename = "output.txt";
 using std::cout, std::cerr;
 using std::min, std::sqrt;
 using std::setprecision;
-using std::stod;
 using std::vector;
 
 /* Write results
@@ -137,243 +139,67 @@ void set_init_conditions(vector<vector<vector<double>>> &u)
     }
 }
 
-// ============================================================================
-// Boundary Topology Reference (3D)
-// ============================================================================
-//
-// Grid layout:
-//   Interior: i ∈ [1, NB_X],  j ∈ [1, NB_Y],  k ∈ [1, NB_Z]
-//   Ghost:    i = 0, i = NB_X+1,  j = 0, j = NB_Y+1,  k = 0, k = NB_Z+1
-//
-// Faces (written first, interior ranges only, corners and edge endpoints excluded):
-//   X face (i=0):      u[0][j][k]       j,k ∈ [1, NB_*]   source: ux0 / u[NB_X][j][k]
-//   X face (i=NB_X+1): u[NB_X+1][j][k]  j,k ∈ [1, NB_*]   source: uxa / u[1][j][k]
-//   Y face (j=0):      u[i][0][k]       i,k ∈ [1, NB_*]   source: uy0 / u[i][NB_Y][k]
-//   Y face (j=NB_Y+1): u[i][NB_Y+1][k]  i,k ∈ [1, NB_*]   source: uya / u[i][1][k]
-//   Z face (k=0):      u[i][j][0]       i,j ∈ [1, NB_*]   source: uz0 / u[i][j][NB_Z]
-//   Z face (k=NB_Z+1): u[i][j][NB_Z+1]  i,j ∈ [1, NB_*]   source: uza / u[i][j][1]
-//
-// 12 Edges (written second, corner endpoints excluded; grouped by face plane):
-//   X-Y plane (k ∈ [1, NB_Z]):   A(0,0,k),  B(0,NB_Y+1,k),  C(NB_X+1,0,k),  D(NB_X+1,NB_Y+1,k)
-//   X-Z plane (i ∈ [1, NB_X]):   E(i,0,0),  F(i,0,NB_Z+1),  G(i,NB_Y+1,0),  H(i,NB_Y+1,NB_Z+1)
-//   Y-Z plane (j ∈ [1, NB_Y]):   I(0,j,0),  J(0,j,NB_Z+1),  K(NB_X+1,j,0),  L(NB_X+1,j,NB_Z+1)
-//
-//   Static edge values:  X-Y edges use Y-face values (uy0/uya);  X-Z and Y-Z edges use Z-face values (uz0/uza)
-//   Periodic edge sources:
-//     A ← u[NB_X][NB_Y][k]   B ← u[NB_X][1][k]   C ← u[1][NB_Y][k]   D ← u[1][1][k]
-//     E ← u[i][NB_Y][NB_Z]   F ← u[i][NB_Y][1]   G ← u[i][1][NB_Z]   H ← u[i][1][1]
-//     I ← u[NB_X][j][NB_Z]   J ← u[NB_X][j][1]   K ← u[1][j][NB_Z]   L ← u[1][j][1]
-//
-// 8 Corners (written last):
-//   (0,0,0),           (0,0,NB_Z+1),           (0,NB_Y+1,0),           (0,NB_Y+1,NB_Z+1),
-//   (NB_X+1,0,0),      (NB_X+1,0,NB_Z+1),      (NB_X+1,NB_Y+1,0),      (NB_X+1,NB_Y+1,NB_Z+1)
-//
-//   Static corner values:  all use Z-face values (uz0 on k=0, uza on k=NB_Z+1)
-//   Periodic corner sources: each copies from the opposite interior boundary cell
-//     (0,0,0)           ← u[NB_X][NB_Y][NB_Z]
-//     (0,0,NB_Z+1)      ← u[NB_X][NB_Y][1]
-//     (0,NB_Y+1,0)      ← u[NB_X][1][NB_Z]
-//     (0,NB_Y+1,NB_Z+1) ← u[NB_X][1][1]
-//     (NB_X+1,0,0)      ← u[1][NB_Y][NB_Z]
-//     (NB_X+1,0,NB_Z+1) ← u[1][NB_Y][1]
-//     (NB_X+1,NB_Y+1,0) ← u[1][1][NB_Z]
-//     (NB_X+1,NB_Y+1,NB_Z+1) ← u[1][1][1]
-//
-// Rule: face loops use [1, NB_*] to exclude corners and edge endpoints;
-//       edge loops use [1, NB_*] to exclude corner endpoints; corners set last.
-// ============================================================================
-
-// ---- 3D boundary helpers: face interiors ----
-
-static inline void bc_face_x_interior(vector<vector<vector<double>>> &u, double val_x0, double val_xa)
-{
-    for (size_t j = 1; j < NB_Y + 1; ++j) {
-        for (size_t k = 1; k < NB_Z + 1; ++k) {
-            u[0][j][k] = val_x0;
-            u[NB_X + 1][j][k] = val_xa;
-        }
-    }
-}
-
-static inline void bc_face_x_interior_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t j = 1; j < NB_Y + 1; ++j) {
-        for (size_t k = 1; k < NB_Z + 1; ++k) {
-            u[0][j][k] = u[NB_X][j][k];
-            u[NB_X + 1][j][k] = u[1][j][k];
-        }
-    }
-}
-
-static inline void bc_face_y_interior(vector<vector<vector<double>>> &u, double val_y0, double val_ya)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t k = 1; k < NB_Z + 1; ++k) {
-            u[i][0][k] = val_y0;
-            u[i][NB_Y + 1][k] = val_ya;
-        }
-    }
-}
-
-static inline void bc_face_y_interior_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t k = 1; k < NB_Z + 1; ++k) {
-            u[i][0][k] = u[i][NB_Y][k];
-            u[i][NB_Y + 1][k] = u[i][1][k];
-        }
-    }
-}
-
-static inline void bc_face_z_interior(vector<vector<vector<double>>> &u, double val_z0, double val_za)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t j = 1; j < NB_Y + 1; ++j) {
-            u[i][j][0] = val_z0;
-            u[i][j][NB_Z + 1] = val_za;
-        }
-    }
-}
-
-static inline void bc_face_z_interior_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t j = 1; j < NB_Y + 1; ++j) {
-            u[i][j][0] = u[i][j][NB_Z];
-            u[i][j][NB_Z + 1] = u[i][j][1];
-        }
-    }
-}
-
-// ---- 3D boundary helpers: 12 edges ----
-
-// X-Y plane edges: j=0,NB_Y+1; k∈[1,NB_Z]  (A,B,C,D)
-static inline void bc_edges_xy(vector<vector<vector<double>>> &u, double val_y0, double val_ya)
-{
-    for (size_t k = 1; k < NB_Z + 1; ++k) {
-        u[0][0][k]          = val_y0;   // A
-        u[0][NB_Y + 1][k]   = val_ya;   // B
-        u[NB_X + 1][0][k]   = val_y0;   // C
-        u[NB_X + 1][NB_Y + 1][k] = val_ya; // D
-    }
-}
-
-static inline void bc_edges_xy_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t k = 1; k < NB_Z + 1; ++k) {
-        u[0][0][k]          = u[NB_X][NB_Y][k];   // A
-        u[0][NB_Y + 1][k]   = u[NB_X][1][k];      // B
-        u[NB_X + 1][0][k]   = u[1][NB_Y][k];      // C
-        u[NB_X + 1][NB_Y + 1][k] = u[1][1][k];    // D
-    }
-}
-
-// X-Z plane edges: k=0,NB_Z+1; i∈[1,NB_X]  (E,F,G,H)
-static inline void bc_edges_xz(vector<vector<vector<double>>> &u, double val_z0, double val_za)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        u[i][0][0]           = val_z0;  // E
-        u[i][0][NB_Z + 1]    = val_za;  // F
-        u[i][NB_Y + 1][0]    = val_z0;  // G
-        u[i][NB_Y + 1][NB_Z + 1] = val_za; // H
-    }
-}
-
-static inline void bc_edges_xz_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        u[i][0][0]           = u[i][NB_Y][NB_Z];  // E
-        u[i][0][NB_Z + 1]    = u[i][NB_Y][1];     // F
-        u[i][NB_Y + 1][0]    = u[i][1][NB_Z];     // G
-        u[i][NB_Y + 1][NB_Z + 1] = u[i][1][1];    // H
-    }
-}
-
-// Y-Z plane edges: i=0,NB_X+1; j∈[1,NB_Y]  (I,J,K,L)
-static inline void bc_edges_yz(vector<vector<vector<double>>> &u, double val_z0, double val_za)
-{
-    for (size_t j = 1; j < NB_Y + 1; ++j) {
-        u[0][j][0]           = val_z0;  // I
-        u[0][j][NB_Z + 1]    = val_za;  // J
-        u[NB_X + 1][j][0]    = val_z0;  // K
-        u[NB_X + 1][j][NB_Z + 1] = val_za; // L
-    }
-}
-
-static inline void bc_edges_yz_periodic(vector<vector<vector<double>>> &u)
-{
-    for (size_t j = 1; j < NB_Y + 1; ++j) {
-        u[0][j][0]           = u[NB_X][j][NB_Z];  // I
-        u[0][j][NB_Z + 1]    = u[NB_X][j][1];     // J
-        u[NB_X + 1][j][0]    = u[1][j][NB_Z];     // K
-        u[NB_X + 1][j][NB_Z + 1] = u[1][j][1];    // L
-    }
-}
-
-// ---- 3D boundary helpers: 8 corners ----
-
-static inline void bc_corners(vector<vector<vector<double>>> &u, double val_z0, double val_za)
-{
-    u[0][0][0]                       = val_z0;
-    u[0][0][NB_Z + 1]                = val_za;
-    u[0][NB_Y + 1][0]                = val_z0;
-    u[0][NB_Y + 1][NB_Z + 1]         = val_za;
-    u[NB_X + 1][0][0]                = val_z0;
-    u[NB_X + 1][0][NB_Z + 1]         = val_za;
-    u[NB_X + 1][NB_Y + 1][0]         = val_z0;
-    u[NB_X + 1][NB_Y + 1][NB_Z + 1]  = val_za;
-}
-
-static inline void bc_corners_periodic(vector<vector<vector<double>>> &u)
-{
-    u[0][0][0]                       = u[NB_X][NB_Y][NB_Z];
-    u[0][0][NB_Z + 1]                = u[NB_X][NB_Y][1];
-    u[0][NB_Y + 1][0]                = u[NB_X][1][NB_Z];
-    u[0][NB_Y + 1][NB_Z + 1]         = u[NB_X][1][1];
-    u[NB_X + 1][0][0]                = u[1][NB_Y][NB_Z];
-    u[NB_X + 1][0][NB_Z + 1]         = u[1][NB_Y][1];
-    u[NB_X + 1][NB_Y + 1][0]         = u[1][1][NB_Z];
-    u[NB_X + 1][NB_Y + 1][NB_Z + 1]  = u[1][1][1];
-}
-
 /* Set initial boundary conditions
- *
  * u : the current state of the heatmap
  */
 void set_boundary_conditions(vector<vector<vector<double>>> &u)
 {
-    double ux0 = 40, uxa = 0;
-    double uy0 = 40, uya = 0;
-    double uz0 = 40, uza = 0;
+    double ux0 = 40;
+    double uxa = 0;
+    double uy0 = 40;
+    double uya = 0;
+    double uz0 = 40;
+    double uza = 0;
 
-    // 6 face interiors
-    bc_face_x_interior(u, ux0, uxa);
-    bc_face_y_interior(u, uy0, uya);
-    bc_face_z_interior(u, uz0, uza);
-    // 12 edges (3 groups of 4)
-    bc_edges_xy(u, uy0, uya);
-    bc_edges_xz(u, uz0, uza);
-    bc_edges_yz(u, uz0, uza);
-    // 8 corners
-    bc_corners(u, uz0, uza);
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        for (size_t k = 0; k < NB_Y + 2; ++k) {
+            u[0][j][k] = ux0;
+            u[NB_X + 1][j][k] = uxa;
+        }
+    }
+
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[i][0][k] = uy0;
+            u[i][NB_Y + 1][k] = uya;
+        }
+    }
+
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t j = 0; j < NB_Y + 2; ++j) {
+            u[i][j][0] = uz0;
+            u[i][j][NB_Z + 1] = uza;
+        }
+    }
 }
 
 /* Update the boundaries to ensure the periodicity of the simulation
- *
  * u : the current state of the heatmap
  */
 void update_periodic_boundaries(vector<vector<vector<double>>> &u)
 {
-    // 6 face interiors
-    bc_face_x_interior_periodic(u);
-    bc_face_y_interior_periodic(u);
-    bc_face_z_interior_periodic(u);
-    // 12 edges (3 groups of 4)
-    bc_edges_xy_periodic(u);
-    bc_edges_xz_periodic(u);
-    bc_edges_yz_periodic(u);
-    // 8 corners
-    bc_corners_periodic(u);
+    // Copy from one plan to the other
+    // X axis
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[0][j][k] = u[NB_X][j][k];
+            u[NB_X + 1][j][k] = u[1][j][k];
+        }
+    }
+    // Y axis
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[i][0][k] = u[i][NB_Y][k];
+            u[i][NB_Y + 1][k] = u[i][1][k];
+        }
+    }
+    // Z axis
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t j = 0; j < NB_Y + 2; ++j) {
+            u[i][j][0] = u[i][j][NB_Z];
+            u[i][j][NB_Z + 1] = u[i][j][1];
+        }
+    }
 }
 
 /* Update the boundaries to ensure the periodicity of the simulation
@@ -434,25 +260,32 @@ int main(int argc, char *argv[])
                 return print_usage(argv[0]);
                 break;
             case 'x':
-                NB_X = stod(optarg);
+                if (!arg_parse::parse_positive_double("spatial x points", optarg, &NB_X))
+                    return 1;
                 break;
             case 'y':
-                NB_Y = stod(optarg);
+                if (!arg_parse::parse_positive_double("spatial y points", optarg, &NB_Y))
+                    return 1;
                 break;
             case 'z':
-                NB_Z = stod(optarg);
+                if (!arg_parse::parse_positive_double("spatial z points", optarg, &NB_Z))
+                    return 1;
                 break;
             case 't':
-                NB_T = stod(optarg);
+                if (!arg_parse::parse_positive_double("temporal points", optarg, &NB_T))
+                    return 1;
                 break;
             case 'd':
-                D = stod(optarg);
+                if (!arg_parse::parse_positive_double(
+                        "thermal diffusivity coefficient", optarg, &D))
+                    return 1;
                 break;
             case 'o':
                 out_filename = optarg;
                 break;
             case 'w':
-                write_interval = stod(optarg);
+                if (!arg_parse::parse_positive_int("write interval", optarg, &write_interval))
+                    return 1;
                 break;
             case 'v':
                 USE_FINITE_VOLUME_METHOD = true;
@@ -520,7 +353,7 @@ int main(int argc, char *argv[])
     printf("Initial total temperature       : %.7e\n", initial_temp);
 
     // Output
-    if (write_interval)
+    if (write_interval && write_interval <= NB_T)
         write_results(u, 0);
 
     // Iterate

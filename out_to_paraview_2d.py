@@ -12,9 +12,10 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
+data_basename = os.path.splitext(os.path.basename(data_file))[0]
 
 # Create folder
-output_directory = f"csv_{data_file}"
+output_directory = f"csv_{data_basename}"
 if os.path.exists(output_directory):
     print(f"Folder exists already : {output_directory}")
     if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
@@ -37,7 +38,7 @@ fo = open(data_file, "r")
 for t, line in enumerate(fo.readlines()):
     data = np.array(list(map(float, line.split()[2:])))
 
-    output_filename = f"{output_directory}/{data_file}_{t:03d}.csv"
+    output_filename = f"{output_directory}/{data_basename}_{t:03d}.csv"
     fw = open(output_filename, "w")
 
     fw.write("x, y, z, t\n")
@@ -49,6 +50,7 @@ for t, line in enumerate(fo.readlines()):
         fw.write(f"{int(i / SIZE_Y_AXIS)}, {i % SIZE_Y_AXIS}, 0.1, {data[i]}\n")
 
     fw.close()
+
 fo.close()
 
 print(f"CSV files written to \"{output_directory}/\"")

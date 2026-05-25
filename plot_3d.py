@@ -3,6 +3,7 @@ import plotly.io as pio
 import numpy as np
 
 import sys
+import os
 
 # Get data file
 if len(sys.argv) < 2:
@@ -11,6 +12,7 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
+data_basename = os.path.splitext(os.path.basename(data_file))[0]
 
 # Read file
 fo = open(data_file, "r")
@@ -85,7 +87,7 @@ fig.update_layout(
     title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
 )
 
-output_filename = f"heatmap_3d.png"
+output_filename = f"heatmap_3d_{data_basename}.png"
 pio.write_image(fig, output_filename, format="png")
 print(f"Heatmap 3D saved at \"{output_filename}\"")
 
