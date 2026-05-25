@@ -2,26 +2,34 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 import sys
-import os
+
+from heat_io import read_file, parse_1d, build_title
 
 if len(sys.argv) < 2:
     print(f"Usage : {sys.argv[0]} <file.data>")
     exit(1)
 
-data_file = sys.argv[1]
-data_basename = os.path.splitext(os.path.basename(data_file))[0]
+metadata, data_lines = read_file(sys.argv[1])
 
-data = np.loadtxt(data_file)
+if not data_lines:
+    print("Empty data file")
+    exit(1)
+
+time_axis, data = parse_1d(data_lines)
+
+if data.size == 0:
+    print("Empty data")
+    exit(1)
 
 x, y = np.meshgrid(np.arange(data.shape[1]), np.arange(data.shape[0]))
 
 plt.pcolormesh(x, y, data, cmap='plasma', shading='auto')
 plt.colorbar(label='Temperature', orientation='vertical')
-plt.title('Heat Equation 1D')
+plt.title(build_title(metadata, 1))
 plt.xlabel('x (dx)')
 plt.ylabel('t (dt)')
 
-out_filename = f'heatmap_1d_{data_basename}.png'
+out_filename = 'heatmap_1d.png'
 print(f"Heatmap exported as \"{out_filename}\"")
 plt.savefig(out_filename)
 
