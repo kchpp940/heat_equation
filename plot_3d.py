@@ -4,31 +4,34 @@ import numpy as np
 
 import sys
 
-from heat_io import read_file, parse_3d, build_title
-
+# Get data file
 if len(sys.argv) < 2:
-    print("Export simulation x y z T to picture (if one line) or gif (if multiple lines)")
+    print("Export simulation x y T to picture (if one line) or gif (if multiple lines)")
     print(f"Usage: {sys.argv[0]} <file.data>")
     exit(1)
 
 data_file = sys.argv[1]
-metadata, data_lines = read_file(data_file)
 
-if not data_lines:
-    print("Empty data file")
+# Read file
+fo = open(data_file, "r")
+line = fo.readlines()[-1]
+fo.close()
+
+# Skip potential metadata / comment line (shouldn't normally end up here,
+# but guard against a file that contains only metadata).
+if line.startswith("#"):
+    print(f"Error: no data line found in {data_file} (metadata-only file)")
     exit(1)
 
-line = data_lines[-1]
+SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = map(int, line.split()[:3])
 
-frame = parse_3d(line)
-temperature_values = frame.values
+data = np.array(list(map(float, line.split()[3:])))
+temperature_values = data.reshape((SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS))
 
-nx = len(frame.x_axis)
-ny = len(frame.y_axis)
-nz = len(frame.z_axis)
+# Meshgrid for plotting
+x, y, z = np.meshgrid(range(SIZE_X_AXIS), range(SIZE_Y_AXIS), range(SIZE_Z_AXIS), indexing='ij')
 
-x, y, z = np.meshgrid(range(nx), range(ny), range(nz), indexing='ij')
-
+# Filter out points the lowest temperature points
 min_temp = np.min(temperature_values)
 max_temp = np.max(temperature_values)
 temp_diff = max_temp - min_temp
@@ -39,7 +42,10 @@ y = y[indices]
 z = z[indices]
 temperature_values = temperature_values[indices]
 
+
+# Create a 3D subplot with different opacity for different temperature ranges
 def subplot(fig, t_range, opacity=None, showlegend=False):
+    # Reduce dataset with temperature range
     subset_indices = (temperature_values >= t_range[0] * max_temp) & (temperature_values <= t_range[1] * max_temp)
     subset = temperature_values[subset_indices]
 
@@ -48,6 +54,7 @@ def subplot(fig, t_range, opacity=None, showlegend=False):
 
     if not opacity:
         opacity = np.mean(subset)**2 / max_temp**2 * 0.8
+        print(opacity)
 
     fig.add_trace(
         go.Scatter3d(
@@ -66,6 +73,7 @@ def subplot(fig, t_range, opacity=None, showlegend=False):
             hovertext=[f"Temperature: {temp:.2f}" for temp in subset.flatten()],
         ))
 
+
 fig = go.Figure()
 subplot(fig, (0.00, 1.0), opacity=0.07, showlegend=True)
 
@@ -73,16 +81,17 @@ t_ranges = [(0.3, 0.9), (0.9, 1.0)]
 for t_range in t_ranges:
     subplot(fig, t_range)
 
-frame_idx = len(data_lines) - 1
-
+frame = 0
 fig.update_layout(
     showlegend=False,
+    # xaxis_title="x",
+    # yaxis_title="y",
     width=1000,
     height=1000,
-    title=build_title(metadata, 3, frame_idx),
+    title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
 )
 
-output_filename = "heatmap_3d.png"
+output_filename = f"heatmap_3d.png"
 pio.write_image(fig, output_filename, format="png")
 print(f"Heatmap 3D saved at \"{output_filename}\"")
 

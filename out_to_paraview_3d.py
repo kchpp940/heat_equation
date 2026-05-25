@@ -1,35 +1,19 @@
 #!/bin/env python3
 
 import sys
+import numpy as np
 import os
 import shutil
 
-from heat_io import read_file, parse_3d, to_points_3d
-
+# Get data file
 if len(sys.argv) < 2:
-    print("Export 3d output to CSV files that Paraview can read")
+    print("Export 3d utput to CSV files that Paraview can read")
     print(f"Usage: {sys.argv[0]} <file.data>")
     exit(1)
 
 data_file = sys.argv[1]
 
-metadata, data_lines = read_file(data_file)
-
-if not data_lines:
-    print("Empty data file")
-    exit(1)
-
-first = parse_3d(data_lines[0])
-nx = len(first.x_axis)
-ny = len(first.y_axis)
-nz = len(first.z_axis)
-lines = len(data_lines)
-
-print(f"Simulation dimensions are {nx} x {ny} x {nz}")
-print(f"Simulation has {lines} steps")
-if metadata:
-    print(f"Initial field: {metadata.get('INIT_FIELD', 'unknown')}")
-
+# Create folder
 output_directory = f"csv_{data_file}"
 if os.path.exists(output_directory):
     print(f"Folder exists already : {output_directory}")
@@ -38,14 +22,40 @@ if os.path.exists(output_directory):
 
 os.makedirs(output_directory)
 
-for t, line in enumerate(data_lines):
-    frame = parse_3d(line)
-    xs, ys, zs, temps = to_points_3d(frame)
+# Get simulation dimensions
+fo = open(data_file, "r")
+line = fo.readline()
+# Skip metadata / comment header lines
+while line.startswith("#"):
+    line = fo.readline()
+SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = map(int, line.split()[:3])
+# Count only data lines (skip metadata / comment lines)
+lines = 1 + sum(1 for line in fo if not line.startswith("#"))
+print(f"Simulation dimensions are {SIZE_X_AXIS} x {SIZE_Y_AXIS} x {SIZE_Z_AXIS}")
+print(f"Simulation has {lines} steps")
+fo.close()
+fo = open(data_file, "r")
 
-    output_filename = f"{output_directory}/{data_file}_{t:03d}.csv"
-    with open(output_filename, "w") as fw:
-        fw.write("x, y, z, t\n")
-        for i in range(len(temps)):
-            fw.write(f"{xs[i]}, {ys[i]}, {zs[i]}, {temps[i]}\n")
+
+# Create CSV files
+t_step = 0
+for line in fo.readlines():
+    if line.startswith("#"):
+        continue  # skip metadata / comment lines
+    data = np.array(list(map(float, line.split()[3:])))
+
+    output_filename = f"{output_directory}/{data_file}_{t_step:03d}.csv"
+    t_step += 1
+    fw = open(output_filename, "w")
+
+    fw.write("x, y, z, t\n")
+
+    print(SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS, len(data), SIZE_X_AXIS * SIZE_Y_AXIS * SIZE_Z_AXIS)
+
+    for i in range(len(data)):
+        fw.write(f"{int(i / SIZE_Y_AXIS / SIZE_Z_AXIS)}, {int(i / SIZE_Z_AXIS) % SIZE_Y_AXIS}, {i % SIZE_Z_AXIS}, {data[i]}\n")
+
+    fw.close()
+fo.close()
 
 print(f"CSV files written to \"{output_directory}/\"")
