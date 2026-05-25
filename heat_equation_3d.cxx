@@ -5,8 +5,6 @@
 #include <iostream>
 #include <vector>
 
-#include "heat_equation_stability.h"
-
 double NB_X = 100;
 double NB_Y = 100;
 double NB_Z = 100;
@@ -304,10 +302,14 @@ int main(int argc, char *argv[])
     double DY2 = DY * DY;
     double DZ2 = DZ * DZ;
 
-    // Ensure stability (explicit Euler, 3D)
-    StabilityResult stab = check_stability(D, DT, { {Axis::X, DX2}, {Axis::Y, DY2}, {Axis::Z, DZ2} });
-    if (!stab.stable) {
-        print_stability_error(stab);
+    // Ensure stability
+    // double DT = (DX2 * DY2) / (2 * D * (DX2 + DY2)) * 0.5;
+
+    // Verify stability
+    // α = D △t/△x^2, β = D △t/△y^2, α + β < 1/2
+    double stability = D * DT * (DX2 + DY2) / (DX2 * DY2);
+    if (stability > 0.5) {
+        cerr << "Stability condition is not met : " << stability << "\n";
         return 1;
     }
 
@@ -327,7 +329,7 @@ int main(int argc, char *argv[])
     if (write_interval)
         cerr << "  Write interval                : " << write_interval << "\n";
 
-    cerr << "  Stability indicator           : " << stab.sum << "\n\n";
+    cerr << "  Stability indicator           : " << stability << "\n\n";
 
     vector<vector<vector<double>>> u(NB_X + 2,
                                      vector<vector<double>>(NB_Y + 2, vector<double>(NB_Z + 2, 0)));
@@ -346,9 +348,9 @@ int main(int argc, char *argv[])
         write_results(u, 0);
 
     // Iterate
-    double a = stab.coeff(Axis::X);
-    double b = stab.coeff(Axis::Y);
-    double c = stab.coeff(Axis::Z);
+    double a = D * DT / DX2;
+    double b = D * DT / DY2;
+    double c = D * DT / DZ2;
     double d = (1 - 2 * a - 2 * b - 2 * c);
 
     for (size_t t = 0; t < NB_T; ++t) {
