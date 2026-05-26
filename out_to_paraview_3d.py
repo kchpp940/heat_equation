@@ -1,40 +1,53 @@
 #!/bin/env python3
 
+import sys
 import numpy as np
+import os
+import shutil
 
-import heat_io
+# Get data file
+if len(sys.argv) < 2:
+    print("Export 3d utput to CSV files that Paraview can read")
+    print(f"Usage: {sys.argv[0]} <file.data>")
+    exit(1)
 
+data_file = sys.argv[1]
 
-def main():
-    description = "Export 3d output to CSV files that Paraview can read"
-    data_file = heat_io.parse_args(description)
+# Create folder
+output_directory = f"csv_{data_file}"
+if os.path.exists(output_directory):
+    print(f"Folder exists already : {output_directory}")
+    if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
+    else: exit(1)
 
-    output_directory = heat_io.get_output_directory(data_file, "csv")
-    heat_io.create_output_directory(output_directory)
+os.makedirs(output_directory)
 
-    size_x, size_y, size_z, _ = heat_io.read_frame(data_file, 0, dim=3)
-    num_frames = heat_io.count_frames(data_file)
-    print(f"Simulation dimensions are {size_x} x {size_y} x {size_z}")
-    print(f"Simulation has {num_frames} steps")
-
-    x_coords, y_coords, z_coords = heat_io.generate_flat_coordinates_3d(size_x, size_y, size_z)
-
-    for t, frame_data in heat_io.iterate_frames(data_file, dim=3):
-        _, _, _, data = frame_data
-        data_flat = data.flatten()
-
-        output_filename = heat_io.get_paraview_csv_filename(output_directory, data_file, t)
-
-        with open(output_filename, "w") as fw:
-            fw.write("x, y, z, t\n")
-
-            print(size_x, size_y, size_z, len(data_flat), size_x * size_y * size_z)
-
-            for i in range(len(data_flat)):
-                fw.write(f"{x_coords[i]}, {y_coords[i]}, {z_coords[i]}, {data_flat[i]}\n")
-
-    print(f"CSV files written to \"{output_directory}/\"")
+# Get simulation dimensions
+fo = open(data_file, "r")
+line = fo.readline()
+SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS = map(int, line.split()[:3])
+lines = sum(1 for line in fo) + 1 # first line is already read
+print(f"Simulation dimensions are {SIZE_X_AXIS} x {SIZE_Y_AXIS} x {SIZE_Z_AXIS}")
+print(f"Simulation has {lines} steps")
+fo.close()
+fo = open(data_file, "r")
 
 
-if __name__ == "__main__":
-    main()
+# Create CSV files
+for t, line in enumerate(fo.readlines()):
+    data = np.array(list(map(float, line.split()[3:])))
+
+    output_filename = f"{output_directory}/{data_file}_{t:03d}.csv"
+    fw = open(output_filename, "w")
+
+    fw.write("x, y, z, t\n")
+
+    print(SIZE_X_AXIS, SIZE_Y_AXIS, SIZE_Z_AXIS, len(data), SIZE_X_AXIS * SIZE_Y_AXIS * SIZE_Z_AXIS)
+
+    for i in range(len(data)):
+        fw.write(f"{int(i / SIZE_Y_AXIS / SIZE_Z_AXIS)}, {int(i / SIZE_Z_AXIS) % SIZE_Y_AXIS}, {i % SIZE_Z_AXIS}, {data[i]}\n")
+
+    fw.close()
+fo.close()
+
+print(f"CSV files written to \"{output_directory}/\"")

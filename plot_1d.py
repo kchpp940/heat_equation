@@ -1,29 +1,23 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-import heat_io
+import sys
+if len(sys.argv) < 2:
+    print(f"Usage : {sys.argv[0]} <file.data>")
+    exit(1)
 
+data = np.loadtxt(sys.argv[1])
 
-def main():
-    data_file = heat_io.parse_args("Heat Equation 1D visualization")
+x, y = np.meshgrid(np.arange(data.shape[1]), np.arange(data.shape[0]))
 
-    frames = heat_io.read_all_frames(data_file, dim=1)
-    data = np.vstack(frames)
+plt.pcolormesh(x, y, data, cmap='plasma', shading='auto')
+plt.colorbar(label='Temperature', orientation='vertical')
+plt.title('Heat Equation 1D')
+plt.xlabel('x (dx)')
+plt.ylabel('t (dt)')
 
-    x, y = heat_io.generate_meshgrid_1d_heatmap(data.shape[0], data.shape[1])
+out_filename = 'heatmap_1d.png'
+print(f"Heatmap exported as \"{out_filename}\"")
+plt.savefig(out_filename)
 
-    plt.pcolormesh(x, y, data, cmap='plasma', shading='auto')
-    plt.colorbar(label='Temperature', orientation='vertical')
-    plt.title('Heat Equation 1D')
-    plt.xlabel('x (dx)')
-    plt.ylabel('t (dt)')
-
-    out_filename = heat_io.get_heatmap_output_filename(dim=1)
-    print(f"Heatmap exported as \"{out_filename}\"")
-    plt.savefig(out_filename)
-
-    plt.show()
-
-
-if __name__ == "__main__":
-    main()
+plt.show()
