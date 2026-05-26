@@ -1,14 +1,8 @@
-import sys
-import os
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from check_deps import check_deps_for_script
-if not check_deps_for_script(__file__):
-    sys.exit(1)
-
 import plotly.graph_objects as go
 import plotly.io as pio
 import numpy as np
+
+import sys
 
 # Get data file
 if len(sys.argv) < 2:
@@ -17,7 +11,6 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
-base = os.path.splitext(os.path.basename(data_file))[0]
 
 # Read file
 fo = open(data_file, "r")
@@ -92,8 +85,7 @@ fig.update_layout(
     title=f"Heat Equation 3D - timestep {frame}" if frame else f"Heat Equation 3D",
 )
 
-os.makedirs('plots', exist_ok=True)
-output_filename = f"plots/heatmap_3d_{base}.png"
+output_filename = f"heatmap_3d.png"
 pio.write_image(fig, output_filename, format="png")
 print(f"Heatmap 3D saved at \"{output_filename}\"")
 

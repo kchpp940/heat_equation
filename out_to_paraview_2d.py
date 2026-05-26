@@ -1,14 +1,8 @@
 #!/bin/env python3
 
 import sys
-import os
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from check_deps import check_deps_for_script
-if not check_deps_for_script(__file__):
-    sys.exit(1)
-
 import numpy as np
+import os
 import shutil
 
 # Get data file
@@ -18,16 +12,15 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
-base = os.path.splitext(os.path.basename(data_file))[0]
 
 # Create folder
-output_directory = f"csv/csv_{base}"
+output_directory = f"csv_{data_file}"
 if os.path.exists(output_directory):
     print(f"Folder exists already : {output_directory}")
     if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
     else: exit(1)
 
-os.makedirs(output_directory, exist_ok=True)
+os.makedirs(output_directory)
 
 # Get simulation dimensions
 fo = open(data_file, "r")
@@ -44,7 +37,7 @@ fo = open(data_file, "r")
 for t, line in enumerate(fo.readlines()):
     data = np.array(list(map(float, line.split()[2:])))
 
-    output_filename = f"{output_directory}/{base}_{t:03d}.csv"
+    output_filename = f"{output_directory}/{data_file}_{t:03d}.csv"
     fw = open(output_filename, "w")
 
     fw.write("x, y, z, t\n")

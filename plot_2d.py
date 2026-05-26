@@ -1,17 +1,12 @@
-import sys
-import os
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from check_deps import check_deps_for_script
-if not check_deps_for_script(__file__):
-    sys.exit(1)
-
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import plotly.io as pio
 
 import shutil
+
+import sys
+import os
 from tempfile import mkdtemp
 
 # Get data file
@@ -21,7 +16,6 @@ if len(sys.argv) < 2:
     exit(1)
 
 data_file = sys.argv[1]
-base = os.path.splitext(os.path.basename(data_file))[0]
 
 
 def export_frame(line: str, output_filename: str, frame: str = None, min_t: float = None, max_t: float = None):
@@ -52,8 +46,6 @@ with open(data_file, 'r') as file:
     num_lines = sum(1 for line in file)
     print("Number of lines :", num_lines)
 
-os.makedirs('plots', exist_ok=True)
-
 if num_lines == 0:
     print("Empty file")
     exit(1)
@@ -61,7 +53,7 @@ if num_lines == 0:
 # Export one frame
 elif num_lines == 1:
     print("Export heatmap")
-    out_filename = f"plots/heatmap_2d_{base}.png"
+    out_filename = "heatmap_2d.png"
 
     with open(data_file, 'r') as file:
         line = file.readline()
@@ -72,7 +64,7 @@ elif num_lines == 1:
 # Export multiple frames (gif)
 else:
 
-    output_directory = f"plots/frames_{base}"
+    output_directory = f"frames_{data_file}"
     if os.path.exists(output_directory):
         print(f"Folder exists already : {output_directory}")
         if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
@@ -93,4 +85,5 @@ else:
             frame_filename = os.path.join(output_directory, f'frame_{frame:04d}.png')
             export_frame(line, frame_filename, frame=frame, min_t=min_t, max_t=max_t)
 
+    # shutil.rmtree(output_directory)
     print("Exporting animation frames complete.")
