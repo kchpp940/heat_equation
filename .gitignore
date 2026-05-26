@@ -1,30 +1,11 @@
-# Build artifacts
+# Build artefacts
 build/
 *.dSYM
+heat_1d
+heat_2d
+heat_3d
 
-# Data files
+# Managed output directories (see Makefile cleanup targets)
 data/
-*.data
-*.txt
-*.out
-
-# Plots
 plots/
-*.png
-*.gif
-frames_*
-
-# Video
-*.avi
-*.mp4
-
-# CSV exports
-csv/*
-!csv/.gitkeep
-
-# Python
-__pycache__/
-*.pyc
-
-# Legacy patterns
-csv_*
+csv/

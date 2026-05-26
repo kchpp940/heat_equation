@@ -14,7 +14,7 @@ double DT = 0.1;
 
 bool USE_FINITE_VOLUME_METHOD = false;
 
-std::string out_filename = "output.txt";
+std::string out_filename = "data/output_1d.txt";
 
 using std::cout, std::cerr;
 using std::setprecision;

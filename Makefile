@@ -1,63 +1,110 @@
 CCX=g++
 CXXFLAGS=-g3 -Wall -Wextra
 OPTIFLAGS=-O3 -g3 -march=native -mtune=native
-DBGFLAGS=-g3
-SANFLAGS=-g3 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 
-BUILD_DIR ?= build/release
-MODE ?= release
+BUILD_DIR=build/release
+BINARIES=heat_1d heat_2d heat_3d
+BUILD_BINS=$(addprefix $(BUILD_DIR)/,$(BINARIES))
 
-ifeq ($(MODE), debug)
-BUILD_DIR = build/debug
-OPTIFLAGS = $(DBGFLAGS)
-endif
+DATA_DIR  = data
+PLOTS_DIR = plots
+CSV_DIR   = csv
 
-ifeq ($(MODE), sanitize)
-BUILD_DIR = build/sanitize
-OPTIFLAGS = $(SANFLAGS)
-endif
+.PHONY: all clean distclean cleandata cleancsv cleanplots cleanbuild \
+        cleangold builddir $(BINARIES)
 
-EXE_1D = $(BUILD_DIR)/heat_1d
-EXE_2D = $(BUILD_DIR)/heat_2d
-EXE_3D = $(BUILD_DIR)/heat_3d
+all: heat_1d heat_2d heat_3d
 
-.PHONY: all clean clean-all release debug sanitize
+heat_1d:
+	@mkdir -p $(DATA_DIR)
+	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) heat_equation_1d.cxx -o $@
 
-all: release
+heat_2d:
+	@mkdir -p $(DATA_DIR)
+	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) heat_equation_2d.cxx -o $@
 
-release:
-	$(MAKE) build MODE=release
+heat_3d:
+	@mkdir -p $(DATA_DIR)
+	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) heat_equation_3d.cxx -o $@
 
-debug:
-	$(MAKE) build MODE=debug
+builddir:
+	@mkdir -p $(BUILD_DIR)
 
-sanitize:
-	$(MAKE) build MODE=sanitize
+# --- Granular cleanup targets ---
+#
+# Generated artefacts live in three managed directories:
+#   data/   — simulation output (primary, expensive to regenerate)
+#   plots/  — images / animations (regenerateable from data/)
+#   csv/    — ParaView CSV dumps (regenerateable from data/)
+#
+# All cleanup targets are conservative: they only touch files matching
+# known script-generated patterns.  Any user-placed or user-renamed
+# files in these directories are left untouched.  Use distclean to
+# wipe the managed directories entirely.
 
-build: $(EXE_1D) $(EXE_2D) $(EXE_3D)
+cleanbuild:
+	@rm -rf build
+	@rm -f $(BINARIES)
+	@rm -rf *.dSYM
 
-$(BUILD_DIR):
-	mkdir -p $(BUILD_DIR)
+# Remove KNOWN script-generated files inside data/ (default filenames
+# from the simulators).  Preserves anything the user explicitly named.
+cleandata:
+	@if [ -d '$(DATA_DIR)' ]; then \
+		find '$(DATA_DIR)' -maxdepth 1 -name "output_*.txt" -type f -delete; \
+	fi
 
-$(EXE_1D): heat_equation_1d.cxx | $(BUILD_DIR)
-	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) $< -o $@
+# Remove KNOWN script-generated files inside plots/ that match the
+# naming conventions used by plot_1d.py, plot_2d.py and plot_3d.py.
+# User-named files (e.g. "my_custom_plot.png") are NOT touched.
+cleanplots:
+	@if [ -d '$(PLOTS_DIR)' ]; then \
+		find '$(PLOTS_DIR)' -maxdepth 1 -name "heatmap_*.png" -type f -delete; \
+		find '$(PLOTS_DIR)' -maxdepth 1 -type d -name "frames_*" -exec rm -rf {} +; \
+	fi
 
-$(EXE_2D): heat_equation_2d.cxx | $(BUILD_DIR)
-	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) $< -o $@
+# Remove KNOWN script-generated subdirectories inside csv/ that match
+# the naming convention used by out_to_paraview_{2d,3d}.py (csv_*).
+# User-named subdirectories or loose CSV files are NOT touched.
+cleancsv:
+	@if [ -d '$(CSV_DIR)' ]; then \
+		find '$(CSV_DIR)' -maxdepth 1 -type d -name "csv_*" -exec rm -rf {} +; \
+	fi
 
-$(EXE_3D): heat_equation_3d.cxx | $(BUILD_DIR)
-	$(CCX) $(CXXFLAGS) $(OPTIFLAGS) $< -o $@
+# Known "gold" / example outputs from the README (exact paths only).
+# The narrowest possible cleanup — touches nothing else.
+cleangold:
+	@rm -f \
+		$(DATA_DIR)/data1D_100x_2000t.txt \
+		$(DATA_DIR)/data2D_gold_500xy_3000t.txt \
+		$(DATA_DIR)/data3D_gold_80xyz_5000t.txt \
+		$(PLOTS_DIR)/heatmap_1d_data1D_100x_2000t.png \
+		$(PLOTS_DIR)/heatmap_2d_data2D_gold_500xy_3000t.png \
+		$(PLOTS_DIR)/heatmap_3d_data3D_gold_80xyz_5000t.png
+	@rm -rf $(PLOTS_DIR)/frames_data2D_gold_500xy_3000t
+	@rm -rf $(CSV_DIR)/csv_data2D_gold_500xy_3000t
+	@rm -rf $(CSV_DIR)/csv_data3D_gold_80xyz_5000t
 
-heat_1d: $(EXE_1D)
-heat_2d: $(EXE_2D)
-heat_3d: $(EXE_3D)
+# --- Composite cleanup entry points ---
 
-clean:
-	rm -rf $(BUILD_DIR)
+# "Regular" clean: build artefacts + ALL script-generated derived artefacts
+# (plots/*, csv/*) that follow known naming patterns.  Preserves user-named
+# files in every managed directory, and NEVER touches data/.
+clean: cleanbuild cleanplots cleancsv
+	@echo "Cleaned build artefacts and known script-generated plots/CSV files."
+	@echo "User-named files in plots/ and csv/ are preserved."
+	@echo "User simulation data ($(DATA_DIR)/) is always preserved by 'make clean'."
+	@echo "Run 'make distclean' to remove ALL managed directories."
 
-clean-all:
-	rm -rf build
-	rm -rf data
-	rm -rf plots
-	rm -rf csv/*
-	rm -rf *.dSYM
+# "Deep" clean: returns the tree to a pristine checkout.  Removes the
+# entire data/, plots/ and csv/ directories — use deliberately.
+distclean: cleanbuild
+	@rm -rf '$(DATA_DIR)' '$(PLOTS_DIR)' '$(CSV_DIR)'
+	@echo "Distclean complete: data/, plots/ and csv/ directories removed."
+	@echo "Workspace restored to a clean state."
+
+# Narrow example cleanup: removes ONLY the README "gold" examples by
+# exact path.  Touches nothing else — your own runs in data/, plots/,
+# csv/ are 100 % preserved.
+clean-examples: cleangold
+	@echo "README example artefacts removed; all user files are untouched."
