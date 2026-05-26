@@ -1,27 +1,57 @@
-#include "heat_equation_common.h"
+#include <cmath>
+#include <fstream>
 #include <getopt.h>
+#include <iomanip>
+#include <iostream>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
 
+void ensure_directory_exists(const std::string &filepath)
+{
+    size_t pos = filepath.find_last_of("/\\");
+    if (pos == std::string::npos)
+        return;
+
+    std::string dir = filepath.substr(0, pos);
+    if (dir.empty())
+        return;
+
+    struct stat st;
+    if (stat(dir.c_str(), &st) != 0) {
+        mkdir(dir.c_str(), 0755);
+    }
+}
+
+// Defaults
 double NB_X = 200;
 double NB_Y = 200;
-double NB_Z = 0;
 double NB_T = 2000;
 double D = 2.3e-5;
 double DT = 0.001;
 
+double DX2;
+double DY2;
+
 bool USE_FINITE_VOLUME_METHOD = false;
 
 int write_interval = 0;
-std::string out_filename = "output.txt";
+std::string out_filename = "data/heat_2d.txt";
 
-using std::cout;
+using std::cout, std::cerr;
 using std::min, std::sqrt;
+using std::setprecision;
 using std::stod;
+using std::vector;
 
-using Grid2D = vector<vector<double>>;
-
-template <>
-void write_results<Grid2D>(Grid2D u, size_t step)
+/* Write results
+ * u : the state of the heatmap at step step
+ * step : time step of simulation
+ */
+void write_results(vector<vector<double>> u, size_t step)
 {
+    // Output
+    ensure_directory_exists(out_filename);
     std::ofstream out_file;
     out_file.open(out_filename, std::ios::app);
 
@@ -45,27 +75,7 @@ void write_results<Grid2D>(Grid2D u, size_t step)
     printf("t=%ld written to %s\n", step, out_filename.c_str());
 }
 
-template <>
-double compute_total_temp<Grid2D>(Grid2D u)
-{
-    double sum = 0.0;
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t j = 1; j < NB_Y + 1; ++j) {
-            sum += u[i][j];
-        }
-    }
-    return sum;
-}
-
-template <>
-void ensure_mass_conservation<Grid2D>(double initial_temp, Grid2D const &u, size_t t)
-{
-    double total_temp = compute_total_temp(u);
-    double mass_change = fabs(initial_temp - total_temp);
-    printf("t=%ld Total temperature : %.7e, change in mass: %.1e (should be close to 0)\n", t,
-           total_temp, mass_change);
-}
-
+/* Helper function : print usage */
 int print_usage(char *exec)
 {
     printf("Heat Equation 2D\n");
@@ -85,8 +95,40 @@ int print_usage(char *exec)
     return 0;
 }
 
+/* compute the total temperature in the simulation
+ * u : the current state of the heatmap
+ * sum : total heat of simulation
+ */
+double compute_total_temp(vector<vector<double>> u)
+{
+    double sum = 0.0;
+    for (size_t i = 1; i < NB_X + 1; ++i) {
+        for (size_t j = 1; j < NB_Y + 1; ++j) {
+            sum += u[i][j];
+        }
+    }
+    return sum;
+}
+
+/* Ensure mass conservation : ensure that the total temperature stays the same during simulation
+ * initial_temp : total temperature of simulation at step 0
+ * u : the current state of the heatmap
+ * t : time step of simulation
+ */
+void ensure_mass_conservation(double initial_temp, vector<vector<double>> const &u, size_t t)
+{
+    double total_temp = compute_total_temp(u);
+    double mass_change = fabs(initial_temp - total_temp);
+    printf("t=%ld Total temperature : %.7e, change in mass: %.1e (should be close to 0)\n", t,
+           total_temp, mass_change);
+}
+
+/* Set initial conditions of simulation
+ * u : the current state of the heatmap
+ */
 void set_init_conditions(vector<vector<double>> &u)
 {
+    // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
     double center_x = (NB_X + 1) / 2.0;
     double center_y = (NB_Y + 1) / 2.0;
     double radius = min(center_x, center_y) / 4;
@@ -102,6 +144,9 @@ void set_init_conditions(vector<vector<double>> &u)
     }
 }
 
+/* Set initial boundary conditions
+ * u : the current state of the heatmap
+ */
 void set_boundary_conditions(vector<vector<double>> &u)
 {
     double ux0 = 40;
@@ -119,8 +164,12 @@ void set_boundary_conditions(vector<vector<double>> &u)
     }
 }
 
+/* Update the boundaries to ensure the periodicity of the simulation
+ * u : the current state of the heatmap
+ */
 void update_periodic_boundaries(vector<vector<double>> &u)
 {
+    // Copy from one side the other
     for (size_t i = 0; i < NB_X + 2; ++i) {
         u[i][0] = u[i][NB_Y];
         u[i][NB_Y + 1] = u[i][1];
@@ -131,93 +180,37 @@ void update_periodic_boundaries(vector<vector<double>> &u)
     }
 }
 
+/* Update the boundaries to ensure the periodicity of the simulation
+ * u : the current state of the heatmap
+ * i : indice in the x axis of the cell to be computed
+ * j : indice in the y axis of the cell to be computed
+ * orient_x : direction in the x axis of the flux to be computed
+ * orient_y : direction in the y axis of the flux to be computed
+ */
 double F(vector<vector<double>> const &u, int i, int j, int orient_x, int orient_y)
 {
+    /*** Naïve flux compution */
+    // if (orient_x > 0)
+    //     return (u[i + 1][j] - u[i][j]);
+    // else if (orient_x < 0)
+    //     return (u[i][j] - u[i - 1][j]);
+    // else if (orient_y > 0)
+    //     return (u[i][j + 1] - u[i][j]);
+    // else if (orient_y < 0)
+    //     return (u[i][j] - u[i][j - 1]);
+
+    // // case should never happend
+    // exit(0);
+
+    /*** Removing if statements, function computes 2 times faster. */
+    // Instead of doing u[i][j] - u[i-1][j], let's specify i as (i-1) and orient_x as 1 instead of
+    // -1. This will give us u[(i-1)+1][j] - u[(i-1)][j], which is what we expected.
     return (u[i + orient_x][j + orient_y] - u[i][j]);
-}
-
-struct StabilityCoeffs {
-    double a, b, c;
-    double stability;
-    double DX, DY;
-    double DX2, DY2;
-};
-
-StabilityCoeffs compute_stability_coefficients()
-{
-    StabilityCoeffs coeffs;
-    coeffs.DX = 1 / (NB_X + 1);
-    coeffs.DY = 1 / (NB_Y + 1);
-    coeffs.DX2 = coeffs.DX * coeffs.DX;
-    coeffs.DY2 = coeffs.DY * coeffs.DY;
-
-    coeffs.a = D * DT / coeffs.DX2;
-    coeffs.b = D * DT / coeffs.DY2;
-    coeffs.c = (1 - 2 * coeffs.a - 2 * coeffs.b);
-
-    coeffs.stability = coeffs.a + coeffs.b;
-
-    return coeffs;
-}
-
-bool check_stability(StabilityCoeffs const &coeffs)
-{
-    if (coeffs.stability > 0.5) {
-        cerr << "Stability condition is not met (a + b = " << coeffs.stability << " > 0.5)\n";
-        return false;
-    }
-    return true;
-}
-
-void print_configuration(StabilityCoeffs const &coeffs)
-{
-    print_configuration_base(coeffs);
-    cerr << "  Stability indicator           : " << coeffs.stability << "\n\n";
-}
-
-void update_interior_finite_element(vector<vector<double>> const &u,
-                                     vector<vector<double>> &u_next,
-                                     StabilityCoeffs const &coeffs)
-{
-    for (size_t i = 1; i < NB_X + 1; ++i) {
-        for (size_t j = 1; j < NB_Y + 1; ++j) {
-            u_next[i][j] = coeffs.a * (u[i + 1][j] + u[i - 1][j]) +
-                           coeffs.b * (u[i][j + 1] + u[i][j - 1]) +
-                           coeffs.c * u[i][j];
-        }
-    }
-}
-
-void update_interior_finite_volume(vector<vector<double>> const &u,
-                                    vector<vector<double>> &u_next,
-                                    StabilityCoeffs const &coeffs)
-{
-    for (size_t j = 1; j < NB_Y + 1; ++j) {
-        for (size_t i = 1; i < NB_X + 1; ++i) {
-            u_next[i][j] = u[i][j] + coeffs.a * (F(u, i, j, 1, 0) - F(u, i - 1, j, 1, 0)) +
-                           coeffs.b * (F(u, i, j, 0, 1) - F(u, i, j - 1, 0, 1));
-        }
-    }
-}
-
-void update_interior_cells(vector<vector<double>> const &u,
-                            vector<vector<double>> &u_next,
-                            StabilityCoeffs const &coeffs)
-{
-    if (USE_FINITE_VOLUME_METHOD) {
-        update_interior_finite_volume(u, u_next, coeffs);
-    } else {
-        update_interior_finite_element(u, u_next, coeffs);
-    }
-}
-
-void refresh_boundaries(vector<vector<double>> &u)
-{
-    update_periodic_boundaries(u);
 }
 
 int main(int argc, char *argv[])
 {
+    /* Argument parsing */
     const char *short_options = "hvx:y:t:d:o:w:";
     const struct option long_options[] = {
         { "use_finite_volume_method", no_argument, nullptr, 'v' },
@@ -264,37 +257,100 @@ int main(int argc, char *argv[])
         }
     }
 
+    // Clear output
+    ensure_directory_exists(out_filename);
     std::ofstream out_file(out_filename);
     if (!out_file.is_open()) {
         cerr << "Error opening output file\n";
         exit(1);
     }
 
-    StabilityCoeffs coeffs = compute_stability_coefficients();
-    if (!check_stability(coeffs)) {
+    /* Code */
+    double DX = 1 / (NB_X + 1);
+    double DY = 1 / (NB_Y + 1);
+    DX2 = DX * DX;
+    DY2 = DY * DY;
+
+    // Ensure stability
+    // double DT = (DX2 * DY2) / (2 * D * (DX2 + DY2)) * 0.5;
+
+    // Verify stability
+    // α = D △t/△x^2, β = D △t/△y^2, α + β < 1/2
+    double stability = D * DT * (DX2 + DY2) / (DX2 * DY2);
+    if (stability > 0.5) {
+        cerr << "Stability condition is not met : " << stability << "\n";
         return 1;
     }
 
-    print_configuration(coeffs);
+    cerr << "Configuration : \n";
+    cerr << "  Using Finite " << (USE_FINITE_VOLUME_METHOD == true ? "Volume" : "Element")
+         << " method\n";
+    cerr << "  Spatial Points X axis (nb_x)  : " << NB_X << "\n";
+    cerr << "  Spatial Points Y axis (nb_y)  : " << NB_Y << "\n";
+    cerr << "  Temporal Points (nb_t)        : " << NB_T << "\n";
+    cerr << "  Thermal diffusivity (d)       : " << D << "\n";
+    cerr << "  Step in x (dx)                : " << DX << "\n";
+    cerr << "  Step in y (dy)                : " << DY << "\n";
+    cerr << "  Step in t (dt)                : " << DT << "\n";
+
+    if (write_interval)
+        cerr << "  Write interval                : " << write_interval << "\n";
+
+    cerr << "  Stability indicator           : " << stability << "\n\n";
 
     vector<vector<double>> u(NB_X + 2, vector<double>(NB_Y + 2, 0));
+
+    // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
     set_init_conditions(u);
+    // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
     vector<vector<double>> u_next(u);
 
     double initial_temp = compute_total_temp(u);
     printf("Initial total temperature       : %.7e\n", initial_temp);
 
-    trigger_write_frame(u, 0, initial_temp);
+    // Output
+    if (write_interval)
+        write_results(u, 0);
+
+    // Iterate
+    double a = D * DT / DX2;
+    double b = D * DT / DY2;
+    double c = (1 - 2 * a - 2 * b);
 
     for (size_t t = 0; t < NB_T; ++t) {
-        refresh_boundaries(u);
-        update_interior_cells(u, u_next, coeffs);
+        update_periodic_boundaries(u);
+
+        if (USE_FINITE_VOLUME_METHOD) {
+            for (size_t j = 1; j < NB_Y + 1; ++j) {
+                for (size_t i = 1; i < NB_X + 1; ++i) {
+                    // u_next[i][j] = u[i][j] + a * (F(u, i, j, 1, 0) - F(u, i, j, -1, 0)) +
+                    //                b * (F(u, i, j, 0, 1) - F(u, i, j, 0, -1));
+                    // C++ trick to make code twice as fast using fluxes
+                    u_next[i][j] = u[i][j] + a * (F(u, i, j, 1, 0) - F(u, i - 1, j, 1, 0)) +
+                                   b * (F(u, i, j, 0, 1) - F(u, i, j - 1, 0, 1));
+                }
+            }
+        }
+        else { // Finite Element Method
+            for (size_t i = 1; i < NB_X + 1; ++i) {
+                for (size_t j = 1; j < NB_Y + 1; ++j) {
+                    u_next[i][j] = a * (u[i + 1][j] + u[i - 1][j]) +
+                                   b * (u[i][j + 1] + u[i][j - 1]) + c * u[i][j];
+                }
+            }
+        }
         u.swap(u_next);
-        trigger_write_frame(u, t + 1, initial_temp);
+
+        // Output
+        if (write_interval && t % write_interval == 0 && t != 0) {
+            ensure_mass_conservation(initial_temp, u, t);
+            write_results(u, t);
+        }
     }
 
-    trigger_final_write(u, initial_temp);
+    ensure_mass_conservation(initial_temp, u, (size_t)NB_T);
+    write_results(u, NB_T);
 
     return 0;
 }
