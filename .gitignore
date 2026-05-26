@@ -1,5 +1,30 @@
+# Build artifacts
 build/
-data/
-plots/
-csv/
 *.dSYM
+
+# Data files
+data/
+*.data
+*.txt
+*.out
+
+# Plots
+plots/
+*.png
+*.gif
+frames_*
+
+# Video
+*.avi
+*.mp4
+
+# CSV exports
+csv/*
+!csv/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+
+# Legacy patterns
+csv_*
