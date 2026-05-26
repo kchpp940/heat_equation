@@ -5,8 +5,6 @@
 #include <iostream>
 #include <vector>
 
-#include "boundary.hpp"
-
 // Defaults
 double NB_X = 200;
 double NB_Y = 200;
@@ -127,7 +125,43 @@ void set_init_conditions(vector<vector<double>> &u)
     }
 }
 
-/* Compute flux between neighboring cells
+/* Set initial boundary conditions
+ * u : the current state of the heatmap
+ */
+void set_boundary_conditions(vector<vector<double>> &u)
+{
+    double ux0 = 40;
+    double uxa = 40;
+    double uy0 = 40;
+    double uya = 40;
+
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        u[0][j] = ux0;
+        u[NB_X + 1][j] = uxa;
+    }
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        u[i][0] = uy0;
+        u[i][NB_Y + 1] = uya;
+    }
+}
+
+/* Update the boundaries to ensure the periodicity of the simulation
+ * u : the current state of the heatmap
+ */
+void update_periodic_boundaries(vector<vector<double>> &u)
+{
+    // Copy from one side the other
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        u[i][0] = u[i][NB_Y];
+        u[i][NB_Y + 1] = u[i][1];
+    }
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        u[0][j] = u[NB_X][j];
+        u[NB_X + 1][j] = u[1][j];
+    }
+}
+
+/* Update the boundaries to ensure the periodicity of the simulation
  * u : the current state of the heatmap
  * i : indice in the x axis of the cell to be computed
  * j : indice in the y axis of the cell to be computed
@@ -248,7 +282,7 @@ int main(int argc, char *argv[])
 
     // Init condition : a 100 °C circle 1/4 the size of the simulation at its center
     set_init_conditions(u);
-    auto boundary_config = heat::periodic_2d();
+    // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
     vector<vector<double>> u_next(u);
 
@@ -265,7 +299,7 @@ int main(int argc, char *argv[])
     double c = (1 - 2 * a - 2 * b);
 
     for (size_t t = 0; t < NB_T; ++t) {
-        heat::update_boundaries(u, (size_t)NB_X, (size_t)NB_Y, boundary_config);
+        update_periodic_boundaries(u);
 
         if (USE_FINITE_VOLUME_METHOD) {
             for (size_t j = 1; j < NB_Y + 1; ++j) {

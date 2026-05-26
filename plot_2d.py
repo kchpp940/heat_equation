@@ -3,27 +3,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import plotly.io as pio
 
-import shutil
-
-import sys
-import os
-from tempfile import mkdtemp
-
-# Get data file
-if len(sys.argv) < 2:
-    print("Export simulation x y T to picture (if one line) or gif (if multiple lines)")
-    print(f"Usage: {sys.argv[0]} <file.data>")
-    exit(1)
-
-data_file = sys.argv[1]
+import heat_io
 
 
-def export_frame(line: str, output_filename: str, frame: str = None, min_t: float = None, max_t: float = None):
-    SIZE_Y_AXIS, SIZE_X_AXIS = map(int, line.split()[:2])
-
-    data = np.array(list(map(float, line.split()[2:])))
-    data = data.reshape((SIZE_Y_AXIS, SIZE_X_AXIS))
-
+def export_frame(data: np.ndarray, output_filename: str, frame: str = None,
+                 min_t: float = None, max_t: float = None):
     fig = make_subplots(rows=1, cols=1, specs=[[{'type': 'heatmap'}]])
 
     heatmap = go.Heatmap(z=data, colorscale='plasma', zmin=min_t, zmax=max_t)
@@ -40,50 +24,48 @@ def export_frame(line: str, output_filename: str, frame: str = None, min_t: floa
     pio.write_image(fig, output_filename, format='png')
 
 
-# Read line count
-with open(data_file, 'r') as file:
-    print("Reading lines count ...", end="\r")
-    num_lines = sum(1 for line in file)
+def main():
+    description = "Export simulation x y T to picture (if one line) or gif (if multiple lines)"
+    data_file = heat_io.parse_args(description)
+
+    num_lines = heat_io.count_frames(data_file)
     print("Number of lines :", num_lines)
 
-if num_lines == 0:
-    print("Empty file")
-    exit(1)
+    if num_lines == 0:
+        print("Empty file")
+        exit(1)
 
-# Export one frame
-elif num_lines == 1:
-    print("Export heatmap")
-    out_filename = "heatmap_2d.png"
+    elif num_lines == 1:
+        print("Export heatmap")
+        out_filename = heat_io.get_heatmap_output_filename(dim=2)
 
-    with open(data_file, 'r') as file:
-        line = file.readline()
-        export_frame(line, out_filename)
+        _, _, data = heat_io.read_frame(data_file, 0, dim=2)
+        export_frame(data, out_filename)
 
-    print(f"Heatmap exported as \"{out_filename}\"")
+        print(f"Heatmap exported as \"{out_filename}\"")
 
-# Export multiple frames (gif)
-else:
+    else:
+        output_directory = heat_io.get_output_directory(data_file, "frames")
+        heat_io.create_output_directory(output_directory)
 
-    output_directory = f"frames_{data_file}"
-    if os.path.exists(output_directory):
-        print(f"Folder exists already : {output_directory}")
-        if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
-        else: exit(1)
+        print(f"Export heatmap frames to folder \"{output_directory}\"")
 
-    os.makedirs(output_directory)
+        min_t = None
+        max_t = None
 
-    print(f"Export heatmap frames to folder \"{output_directory}\"")
+        for frame_idx, frame_data in heat_io.iterate_frames(data_file, dim=2):
+            _, _, data = frame_data
 
-    with open(data_file, 'r') as file:
-        for frame, line in enumerate(file):
-            if frame == 0:
-                data = np.array(list(map(float, line.split()[2:])))
-                min_t = data.min() # Should be 0
+            if frame_idx == 0:
+                min_t = data.min()
                 max_t = data.max() * 1.05
 
-            print(f"Export frame {frame: 4d}/{num_lines}", end='\r')
-            frame_filename = os.path.join(output_directory, f'frame_{frame:04d}.png')
-            export_frame(line, frame_filename, frame=frame, min_t=min_t, max_t=max_t)
+            print(f"Export frame {frame_idx: 4d}/{num_lines}", end='\r')
+            frame_filename = heat_io.get_frame_filename(output_directory, frame_idx)
+            export_frame(data, frame_filename, frame=frame_idx, min_t=min_t, max_t=max_t)
 
-    # shutil.rmtree(output_directory)
-    print("Exporting animation frames complete.")
+        print("\nExporting animation frames complete.")
+
+
+if __name__ == "__main__":
+    main()

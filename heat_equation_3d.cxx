@@ -5,8 +5,6 @@
 #include <iostream>
 #include <vector>
 
-#include "boundary.hpp"
-
 double NB_X = 100;
 double NB_Y = 100;
 double NB_Z = 100;
@@ -139,14 +137,75 @@ void set_init_conditions(vector<vector<vector<double>>> &u)
     }
 }
 
-/* Compute flux between neighboring cells
+/* Set initial boundary conditions
+ * u : the current state of the heatmap
+ */
+void set_boundary_conditions(vector<vector<vector<double>>> &u)
+{
+    double ux0 = 40;
+    double uxa = 0;
+    double uy0 = 40;
+    double uya = 0;
+    double uz0 = 40;
+    double uza = 0;
+
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        for (size_t k = 0; k < NB_Y + 2; ++k) {
+            u[0][j][k] = ux0;
+            u[NB_X + 1][j][k] = uxa;
+        }
+    }
+
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[i][0][k] = uy0;
+            u[i][NB_Y + 1][k] = uya;
+        }
+    }
+
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t j = 0; j < NB_Y + 2; ++j) {
+            u[i][j][0] = uz0;
+            u[i][j][NB_Z + 1] = uza;
+        }
+    }
+}
+
+/* Update the boundaries to ensure the periodicity of the simulation
+ * u : the current state of the heatmap
+ */
+void update_periodic_boundaries(vector<vector<vector<double>>> &u)
+{
+    // Copy from one plan to the other
+    // X axis
+    for (size_t j = 0; j < NB_Y + 2; ++j) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[0][j][k] = u[NB_X][j][k];
+            u[NB_X + 1][j][k] = u[1][j][k];
+        }
+    }
+    // Y axis
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t k = 0; k < NB_Z + 2; ++k) {
+            u[i][0][k] = u[i][NB_Y][k];
+            u[i][NB_Y + 1][k] = u[i][1][k];
+        }
+    }
+    // Z axis
+    for (size_t i = 0; i < NB_X + 2; ++i) {
+        for (size_t j = 0; j < NB_Y + 2; ++j) {
+            u[i][j][0] = u[i][j][NB_Z];
+            u[i][j][NB_Z + 1] = u[i][j][1];
+        }
+    }
+}
+
+/* Update the boundaries to ensure the periodicity of the simulation
  * u : the current state of the heatmap
  * i : indice in the x axis of the cell to be computed
  * j : indice in the y axis of the cell to be computed
- * k : indice in the z axis of the cell to be computed
  * orient_x : direction in the x axis of the flux to be computed
  * orient_y : direction in the y axis of the flux to be computed
- * orient_z : direction in the z axis of the flux to be computed
  */
 double F(vector<vector<vector<double>>> const &u, int i, int j, int k, int orient_x, int orient_y,
          int orient_z)
@@ -277,7 +336,7 @@ int main(int argc, char *argv[])
 
     // Init condition : a 100 °C sphere 2/3 the size of the simulation at its center
     set_init_conditions(u);
-    auto boundary_config = heat::periodic_3d();
+    // set_boundary_conditions(u); // Disable boundary conditions as we use periodic ones
 
     vector<vector<vector<double>>> u_next(u);
 
@@ -295,7 +354,7 @@ int main(int argc, char *argv[])
     double d = (1 - 2 * a - 2 * b - 2 * c);
 
     for (size_t t = 0; t < NB_T; ++t) {
-        heat::update_boundaries(u, (size_t)NB_X, (size_t)NB_Y, (size_t)NB_Z, boundary_config);
+        update_periodic_boundaries(u);
 
         if (USE_FINITE_VOLUME_METHOD) {
             for (size_t i = 1; i < NB_X + 1; ++i) {
