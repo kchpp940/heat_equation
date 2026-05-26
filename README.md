@@ -29,11 +29,43 @@ $ cd heat_equation
 $ make heat_Xd
 # Execute (default output: data/output_Xd.txt, dimension-specific)
 $ ./heat_Xd
-# Visualise (reads from data/, writes to plots/)
-$ python3 plot_Xd.py data/output_Xd.txt
-# Export ParaView CSVs (reads from data/, writes to csv/csv_<basename>/)
-$ python3 out_to_paraview_Xd.py data/output_Xd.txt
+# Visualise (dependency check runs first; reads from data/, writes to plots/)
+$ make plot-1d DATA=data/output_Xd.txt
+$ make plot-2d DATA=data/output_Xd.txt
+$ make plot-3d DATA=data/output_Xd.txt
+# Export ParaView CSVs (dependency check runs first; reads from data/, writes to csv/)
+$ make csv-2d DATA=data/output_Xd.txt
+$ make csv-3d DATA=data/output_Xd.txt
+# Or check all dependencies upfront
+$ make check-deps
 ```
+
+### Python dependencies
+
+Visualization scripts require the following Python packages:
+
+| Script | Dependencies |
+|--------|-------------|
+| `plot_1d.py` | `numpy`, `matplotlib` |
+| `plot_2d.py` | `numpy`, `plotly`, `kaleido` |
+| `plot_3d.py` | `numpy`, `plotly`, `kaleido` |
+| `out_to_paraview_2d.py` | `numpy` |
+| `out_to_paraview_3d.py` | `numpy` |
+
+To install all dependencies:
+
+```bash
+pip install numpy matplotlib plotly kaleido
+# or
+conda install numpy matplotlib plotly python-kaleido
+```
+
+**Note on Plotly + Kaleido:** Exporting static PNG images with Plotly requires Kaleido, which itself needs Chrome/Chromium to be available on the system. If you see runtime errors about image export:
+1. Ensure Google Chrome or Chromium is installed
+2. Try `pip install kaleido==0.2.1` (known stable version)
+3. Set `KALEIDO_BINARY_PATH` environment variable to your Chrome/Chromium executable path
+
+Run `make check-deps` to verify the full environment is ready.
 
 ## Examples
 
@@ -50,7 +82,7 @@ Above are three examples :
 - A 80 by 80 by 80 points simulation of 5000 timesteps for a gold material(thermal diffusivity of 1.272e-4), with output each 100 timesteps to `data/data3D_gold_80xyz_5000t.txt` (50 data dumps)
 
 ## Visualisation
-After executing one heat_equation code for the dimension X, execute the `plot_Xd.py` with the output filename resulting from the simulation
+After executing one heat_equation code for the dimension X, use `make plot-Xd DATA=...` (dependencies are checked automatically before the script runs) or call the Python scripts directly.
 
 
 ### visualizing 1 Dimension
@@ -62,7 +94,7 @@ Configuration :
     ...
 Results written to data/data1D_100x_2000t.txt
 
-$ python3 plot_1d.py data/data1D_100x_2000t.txt
+$ make plot-1d DATA=data/data1D_100x_2000t.txt
 # Writes to plots/heatmap_1d_data1D_100x_2000t.png
 ```
 
@@ -77,7 +109,7 @@ Configuration :
     ...
 Results written to data/data2D_gold_500xy_3000t.txt
 
-$ python3 plot_2d.py data/data2D_gold_500xy_3000t.txt
+$ make plot-2d DATA=data/data2D_gold_500xy_3000t.txt
 $ open plots/frames_data2D_gold_500xy_3000t/frame_0030.png
 ```
 
@@ -86,7 +118,7 @@ $ open plots/frames_data2D_gold_500xy_3000t/frame_0030.png
 Make it a gif !
 
 ```bash
-$ python3 plot_2d.py data/data2D_gold_500xy_3000t.txt
+$ make plot-2d DATA=data/data2D_gold_500xy_3000t.txt
 ...
 Export heatmap frames to folder "plots/frames_data2D_gold_500xy_3000t"
 Exporting animation frames complete.
@@ -108,7 +140,7 @@ Configuration :
     ...
 Results written to data/data3D_gold_80xyz_5000t.txt
 
-$ python3 plot_3d.py data/data3D_gold_80xyz_5000t.txt
+$ make plot-3d DATA=data/data3D_gold_80xyz_5000t.txt
 $ open plots/heatmap_3d_data3D_gold_80xyz_5000t.png
 ```
 
@@ -120,7 +152,7 @@ Better visualise it with Paraview ..
 > It currently uses CSV files, which isn't ideal, and it should be updated to use VTK files at some point.
 
 ```bash
-$ py out_to_paraview_3d.py data/data3D_gold_80xyz_5000t.txt
+$ make csv-3d DATA=data/data3D_gold_80xyz_5000t.txt
 Simulation dimensions are 80 x 80 x 80
 Simulation has 50 steps
 80 80 80 512000 512000

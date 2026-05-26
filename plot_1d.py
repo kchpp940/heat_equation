@@ -1,8 +1,14 @@
-import numpy as np
-import matplotlib.pyplot as plt
+import sys
 import os
 
-import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_deps import check_deps_for_script
+if not check_deps_for_script(__file__):
+    sys.exit(1)
+
+import numpy as np
+import matplotlib.pyplot as plt
+
 if len(sys.argv) < 2:
     print(f"Usage : {sys.argv[0]} <file.data>")
     exit(1)

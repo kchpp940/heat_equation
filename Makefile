@@ -2,6 +2,8 @@ CCX=g++
 CXXFLAGS=-g3 -Wall -Wextra
 OPTIFLAGS=-O3 -g3 -march=native -mtune=native
 
+PYTHON3=python3
+
 BUILD_DIR=build/release
 BINARIES=heat_1d heat_2d heat_3d
 BUILD_BINS=$(addprefix $(BUILD_DIR)/,$(BINARIES))
@@ -11,7 +13,8 @@ PLOTS_DIR = plots
 CSV_DIR   = csv
 
 .PHONY: all clean distclean cleandata cleancsv cleanplots cleanbuild \
-        cleangold builddir $(BINARIES)
+        cleangold builddir check-deps plot-1d plot-2d plot-3d \
+        csv-2d csv-3d clean-examples $(BINARIES)
 
 all: heat_1d heat_2d heat_3d
 
@@ -29,6 +32,52 @@ heat_3d:
 
 builddir:
 	@mkdir -p $(BUILD_DIR)
+
+# --- Dependency checking ---
+#
+# `check-deps` verifies every Python package required by any
+# visualisation / export script.  Individual `plot-*` / `csv-*` targets
+# also call `check_deps` on their specific script before running it,
+# so a missing dependency is reported with a clear install hint instead
+# of surfacing as a raw ImportError half-way through execution.
+
+check-deps:
+	@$(PYTHON3) -m check_deps --all
+
+# --- Visualisation / export targets ---
+#
+# Each target:
+#   1. Runs `python3 -m check_deps <script>` to verify the script's
+#      specific dependencies (includes a plotly+kaleido runtime export
+#      smoke-test so Chrome-less environments fail fast).
+#   2. Invokes the script with $(DATA).
+#
+# Usage:
+#   make plot-1d DATA=data/data1D_100x_2000t.txt
+#   make plot-2d DATA=data/data2D_gold_500xy_3000t.txt
+#   make plot-3d DATA=data/data3D_gold_80xyz_5000t.txt
+#   make csv-2d  DATA=data/data2D_gold_500xy_3000t.txt
+#   make csv-3d  DATA=data/data3D_gold_80xyz_5000t.txt
+
+plot-1d:
+	@$(PYTHON3) -m check_deps plot_1d.py
+	@$(PYTHON3) plot_1d.py $(DATA)
+
+plot-2d:
+	@$(PYTHON3) -m check_deps plot_2d.py
+	@$(PYTHON3) plot_2d.py $(DATA)
+
+plot-3d:
+	@$(PYTHON3) -m check_deps plot_3d.py
+	@$(PYTHON3) plot_3d.py $(DATA)
+
+csv-2d:
+	@$(PYTHON3) -m check_deps out_to_paraview_2d.py
+	@$(PYTHON3) out_to_paraview_2d.py $(DATA)
+
+csv-3d:
+	@$(PYTHON3) -m check_deps out_to_paraview_3d.py
+	@$(PYTHON3) out_to_paraview_3d.py $(DATA)
 
 # --- Granular cleanup targets ---
 #

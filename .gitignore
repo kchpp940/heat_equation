@@ -1,11 +1,9 @@
-# Build artefacts
-build/
-*.dSYM
-heat_1d
-heat_2d
-heat_3d
-
-# Managed output directories (see Makefile cleanup targets)
-data/
-plots/
-csv/
+*.data
+*.txt
+*.out
+*.avi
+*.mp4
+*.png
+*.gif
+frames_*
+csv_*

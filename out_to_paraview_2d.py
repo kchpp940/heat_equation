@@ -1,8 +1,14 @@
 #!/bin/env python3
 
 import sys
-import numpy as np
 import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_deps import check_deps_for_script
+if not check_deps_for_script(__file__):
+    sys.exit(1)
+
+import numpy as np
 import shutil
 
 # Get data file

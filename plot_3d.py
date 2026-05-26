@@ -1,9 +1,14 @@
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_deps import check_deps_for_script
+if not check_deps_for_script(__file__):
+    sys.exit(1)
+
 import plotly.graph_objects as go
 import plotly.io as pio
 import numpy as np
-
-import sys
-import os
 
 # Get data file
 if len(sys.argv) < 2:

@@ -1,12 +1,17 @@
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_deps import check_deps_for_script
+if not check_deps_for_script(__file__):
+    sys.exit(1)
+
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import plotly.io as pio
 
 import shutil
-
-import sys
-import os
 from tempfile import mkdtemp
 
 # Get data file
@@ -47,11 +52,11 @@ with open(data_file, 'r') as file:
     num_lines = sum(1 for line in file)
     print("Number of lines :", num_lines)
 
+os.makedirs('plots', exist_ok=True)
+
 if num_lines == 0:
     print("Empty file")
     exit(1)
-
-os.makedirs('plots', exist_ok=True)
 
 # Export one frame
 elif num_lines == 1:

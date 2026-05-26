@@ -18,7 +18,7 @@ double DY2;
 bool USE_FINITE_VOLUME_METHOD = false;
 
 int write_interval = 0;
-std::string out_filename = "data/output_2d.txt";
+std::string out_filename = "output.txt";
 
 using std::cout, std::cerr;
 using std::min, std::sqrt;
