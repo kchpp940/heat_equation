@@ -5,44 +5,48 @@ import numpy as np
 import os
 import shutil
 
-CSV_DIR = "csv"
-
+# Get data file
 if len(sys.argv) < 2:
     print("Export 2d output to CSV files that Paraview can read")
-    print(f"Usage: {sys.argv[0]} <file.data> [--force]")
+    print(f"Usage: {sys.argv[0]} <file.data> [output_dir]")
     exit(1)
 
-force_overwrite = "--force" in sys.argv
 data_file = sys.argv[1]
-base_name = os.path.splitext(os.path.basename(data_file))[0]
+output_base = sys.argv[2] if len(sys.argv) > 2 else '.'
+os.makedirs(output_base, exist_ok=True)
 
-output_directory = os.path.join(CSV_DIR, base_name)
+basename = os.path.splitext(os.path.basename(data_file))[0]
+
+# Create folder
+output_directory = os.path.join(output_base, basename)
 if os.path.exists(output_directory):
     print(f"Folder exists already : {output_directory}")
-    if force_overwrite or input("Overwrite ? [y/N] ") == "y":
-        shutil.rmtree(output_directory)
-    else:
-        exit(1)
+    if input("Overwrite ? [y/N] ") == "y": shutil.rmtree(output_directory)
+    else: exit(1)
 
 os.makedirs(output_directory)
 
+# Get simulation dimensions
 fo = open(data_file, "r")
 line = fo.readline()
 SIZE_X_AXIS, SIZE_Y_AXIS = map(int, line.split()[:2])
-lines = sum(1 for line in fo) + 1
+lines = sum(1 for line in fo) + 1 # first line is already read
 print(f"Simulation dimensions are {SIZE_X_AXIS} x {SIZE_Y_AXIS}")
 print(f"Simulation has {lines} steps")
 fo.close()
 fo = open(data_file, "r")
 
 
+# Create CSV files
 for t, line in enumerate(fo.readlines()):
     data = np.array(list(map(float, line.split()[2:])))
 
-    output_filename = f"{output_directory}/{base_name}_{t:03d}.csv"
+    output_filename = os.path.join(output_directory, f"{basename}_{t:03d}.csv")
     fw = open(output_filename, "w")
 
     fw.write("x, y, z, t\n")
+
+    print(SIZE_X_AXIS, SIZE_Y_AXIS, len(data), SIZE_X_AXIS * SIZE_Y_AXIS)
 
     for i in range(len(data)):
         fw.write(f"{int(i / SIZE_Y_AXIS)}, {i % SIZE_Y_AXIS}, 0, {data[i]}\n")

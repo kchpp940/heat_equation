@@ -3,25 +3,7 @@
 #include <getopt.h>
 #include <iomanip>
 #include <iostream>
-#include <string>
-#include <sys/stat.h>
 #include <vector>
-
-void ensure_directory_exists(const std::string &filepath)
-{
-    size_t pos = filepath.find_last_of("/\\");
-    if (pos == std::string::npos)
-        return;
-
-    std::string dir = filepath.substr(0, pos);
-    if (dir.empty())
-        return;
-
-    struct stat st;
-    if (stat(dir.c_str(), &st) != 0) {
-        mkdir(dir.c_str(), 0755);
-    }
-}
 
 // Defaults
 double NB_X = 80.0;
@@ -32,7 +14,7 @@ double DT = 0.1;
 
 bool USE_FINITE_VOLUME_METHOD = false;
 
-std::string out_filename = "data/heat_1d.txt";
+std::string out_filename = "output.txt";
 
 using std::cout, std::cerr;
 using std::setprecision;
@@ -220,7 +202,6 @@ int main(int argc, char *argv[])
            NB_T, total_temp, mass_change);
 
     // Output
-    ensure_directory_exists(out_filename);
     std::ofstream out_file(out_filename);
     if (!out_file.is_open()) {
         cerr << "Error opening output file\n";

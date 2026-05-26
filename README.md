@@ -5,7 +5,6 @@ This codebase provides illustrative examples of solving the heat equation in 1, 
 This repository is designed for educational purposes, with the goal of providing clear, easy-to-understand code for those interested in numerical methods, using heat transfer simulations as an example.
 
 ## Features
-
 - **Dimensionality**: Includes examples for solving the heat equation in 1, 2, and 3 dimensions
 - **Numerical Methods**:
   - **FEM** Implementation: Utilizes the Taylor-Young expansion to approximate solutions, offering an intuitive approach to the Finite Element Method.
@@ -15,226 +14,198 @@ This repository is designed for educational purposes, with the goal of providing
 
 ---
 
-## Directory Structure
+![Example](images/example.gif)
 
-```
-heat_equation/
-├── build/          # Compiled binaries (generated)
-├── data/           # Simulation output data (generated)
-├── plots/          # Generated plots and frames (generated)
-├── csv/            # CSV files for ParaView (generated)
-├── heat_equation_1d.cxx
-├── heat_equation_2d.cxx
-├── heat_equation_3d.cxx
-├── plot_1d.py
-├── plot_2d.py
-├── plot_3d.py
-├── out_to_paraview_2d.py
-├── out_to_paraview_3d.py
-└── Makefile
-```
+## Build System
 
-## Quick Start
+The project uses a Makefile with three build modes:
+
+| Mode | Optimization | Debug Info | Output Directory |
+|------|-------------|------------|------------------|
+| `debug` | `-O0` | `-g3 -DDEBUG` | `build/debug/` |
+| `release` (default) | `-O3 -march=native` | `-g` | `build/release/` |
+| `sanitize` | `-O1` | `-g3 -DDEBUG` | `build/sanitize/` |
+
+### Output Directories
+
+| Directory | Content |
+|-----------|---------|
+| `build/` | Compiled binaries organized by mode |
+| `data/` | Solver output data files |
+| `plots/` | Generated plots and animation frames |
+| `csv/` | CSV files for ParaView visualization |
+
+## Usage
+
+All targets respect the `MODE` variable and automatically use the corresponding build directory.
+
+### Build
 
 ```bash
-# Clone and build
-git clone https://github.com/fm16191/heat_equation
-cd heat_equation
+# Build all targets in release mode (default)
 make
 
-# Run 1D example (simulate + plot)
+# Build in debug mode
+make MODE=debug
+
+# Build in sanitize mode (AddressSanitizer + UBSanitizer)
+make MODE=sanitize
+
+# Build a single target
+make heat_1d
+make MODE=debug heat_2d
+```
+
+### Run Examples
+
+Predefined example targets with parameters from the original README:
+
+```bash
+# 1D example: 100 points, 2000 timesteps
 make example-1d
 
-# Run 2D example (simulate + plot)
+# 2D example: 500x500, 3000 timesteps, gold material, output every 100 steps
 make example-2d
 
-# Run 3D example (simulate + plot)
+# 3D example: 80x80x80, 5000 timesteps, gold material, output every 100 steps
 make example-3d
 ```
 
-## Make Targets
+### Custom Runs
 
-### Build Targets
-- `make` or `make all` - Build all solvers
-- `make build` - Build all solvers (alias for `make all`)
-- `make heat_1d` - Build 1D solver only
-- `make heat_2d` - Build 2D solver only
-- `make heat_3d` - Build 3D solver only
+Use `ARGS` to pass custom parameters to the solver:
 
-### Run Targets
-- `make run-1d` - Run 1D solver with default parameters, output: `data/heat_1d.txt`
-- `make run-2d` - Run 2D solver with default parameters, output: `data/heat_2d.txt`
-- `make run-3d` - Run 3D solver with default parameters, output: `data/heat_3d.txt`
-
-### Plot Targets
-- `make plot-1d` - Plot 1D results from `data/heat_1d.txt`, output: `plots/heat_1d.png`
-- `make plot-2d` - Plot 2D results from `data/heat_2d.txt`, output: `plots/frames_heat_2d/`
-- `make plot-3d` - Plot 3D results from `data/heat_3d.txt`, output: `plots/heat_3d.png`
-
-### ParaView Targets
-- `make paraview-2d` - Export 2D results from `data/heat_2d.txt` to CSV, output: `csv/heat_2d/`
-- `make paraview-3d` - Export 3D results from `data/heat_3d.txt` to CSV, output: `csv/heat_3d/`
-
-### Example Targets
-- `make example-1d` - Run + plot 1D example, output: `data/heat_1d_example.txt` → `plots/heat_1d_example.png`
-- `make example-2d` - Run + plot 2D example, output: `data/heat_2d_example.txt` → `plots/frames_heat_2d_example/`
-- `make example-3d` - Run + plot 3D example, output: `data/heat_3d_example.txt` → `plots/heat_3d_example.png`
-
-### Clean Targets
-- `make clean` - Remove build directory
-- `make clean-all` - Remove all generated directories
-
-## Manual Usage
-
-The procedure is the same for all dimensions. Let's say X dimension (replace X with a number between 1 to 3)
-
-### Compile
 ```bash
-make heat_Xd
+make run-1d ARGS="-x 100 -t 2000 -o data/my_1d_run.txt"
+make run-2d ARGS="-x 500 -y 500 -t 3000 -d 1.272e-4 -w 100 -o data/my_2d_run.txt"
+make run-3d ARGS="-x 80 -y 80 -z 80 -t 5000 -d 1.272e-4 -w 100 -o data/my_3d_run.txt"
 ```
 
-### Execute
+### Plot
+
+Use `DATA` to specify the input file. Output names are derived from the input filename:
+
 ```bash
-./build/heat_Xd [options]
+# Plot 1D data → plots/heatmap_1d_data1D_100x_2000t.png
+make plot-1d DATA=data/data1D_100x_2000t.txt
+
+# Plot 2D data → plots/heatmap_2d_data2D_gold_500xy_3000t.png or plots/frames_data2D_gold_500xy_3000t/
+make plot-2d DATA=data/data2D_gold_500xy_3000t.txt
+
+# Plot 3D data → plots/heatmap_3d_data3D_gold_80xyz_5000t.png
+make plot-3d DATA=data/data3D_gold_80xyz_5000t.txt
 ```
 
-**Default output file**: `data/heat_Xd.txt`
+### ParaView / CSV Export
 
-### Visualise
+Convert output data to CSV format for ParaView:
+
 ```bash
-python3 plot_Xd.py data/heat_Xd.txt
-python3 out_to_paraview_Xd.py data/heat_Xd.txt
+# 2D → csv/data2D_gold_500xy_3000t/
+make csv-2d DATA=data/data2D_gold_500xy_3000t.txt
+
+# 3D → csv/data3D_gold_80xyz_5000t/
+make csv-3d DATA=data/data3D_gold_80xyz_5000t.txt
 ```
 
-## Command Line Options
+### Clean
 
-### 1D Solver Options
 ```bash
-./build/heat_1d [-vxtdoh]
+# Clean build artifacts for current mode
+make clean
 
-Options:
- -v                  Use Finite Volume Method. Default: Finite Element Method
- -x <points>         Set the number of spatial grid points. Default: 80
- -t <steps>          Set the number of temporal grid points. Default: 5000
- -d <diffusivity>    Set the thermal diffusivity coefficient. Default: 2.3e-5
- -o <filename>       Set the output filename. Default: data/heat_1d.txt
- -h, --help          Show this message and exit
+# Clean all build artifacts
+make clean-all
+
+# Clean data, plots, and CSV outputs
+make clean-data
 ```
 
-### 2D Solver Options
-```bash
-./build/heat_2d [-vxytdowh]
+### Help
 
-Options:
- -v                  Use Finite Volume Method. Default: Finite Element Method
- -x <points>         Set the number of spatial grid points in X axis. Default: 200
- -y <points>         Set the number of spatial grid points in Y axis. Default: 200
- -t <steps>          Set the number of temporal grid points. Default: 2000
- -d <diffusivity>    Set the thermal diffusivity coefficient. Default: 2.3e-5
- -o <filename>       Set the output filename. Default: data/heat_2d.txt
- -w <interval>       Set the interval between each data write. Default: only final result
- -h, --help          Show this message and exit
+```bash
+make help
 ```
 
-### 3D Solver Options
-```bash
-./build/heat_3d [-vxyztdowh]
+## Complete Workflow Example
 
-Options:
- -v                  Use Finite Volume Method. Default: Finite Element Method
- -x <points>         Set the number of spatial grid points in X axis. Default: 100
- -y <points>         Set the number of spatial grid points in Y axis. Default: 100
- -z <points>         Set the number of spatial grid points in Z axis. Default: 100
- -t <steps>          Set the number of temporal grid points. Default: 100
- -d <diffusivity>    Set the thermal diffusivity coefficient. Default: 2.3e-5
- -o <filename>       Set the output filename. Default: data/heat_3d.txt
- -w <interval>       Set the interval between each data write. Default: only final result
- -h, --help          Show this message and exit
+```bash
+# Build and run 1D example
+make example-1d
+
+# Plot the results
+make plot-1d DATA=data/data1D_100x_2000t.txt
+
+# Build and run 2D example in debug mode
+make MODE=debug example-2d
+
+# Convert 2D output to ParaView CSV
+make csv-2d DATA=data/data2D_gold_500xy_3000t.txt
+
+# Build and run 3D example
+make example-3d
+
+# Plot 3D results
+make plot-3d DATA=data/data3D_gold_80xyz_5000t.txt
+
+# Convert 3D output to ParaView CSV
+make csv-3d DATA=data/data3D_gold_80xyz_5000t.txt
 ```
 
-## Examples
+## Visualisation
 
-### Example 1: 1D Simulation
+### Visualizing 1 Dimension
+
 ```bash
-make
-./build/heat_1d -x 100 -t 2000 -o data/heat_1d_example.txt
-python3 plot_1d.py data/heat_1d_example.txt
+make example-1d
+make plot-1d DATA=data/data1D_100x_2000t.txt
 ```
 
-A 100 points simulation over 2000 timesteps with output to `data/heat_1d_example.txt`
+![images/heatmap_1d.png](images/heatmap_1d.png)
 
-Plot output: `plots/heat_1d_example.png`
+### Visualizing 2 Dimensions
 
-### Example 2: 2D Simulation
 ```bash
-make
-./build/heat_2d -x 500 -y 500 -t 3000 -d 1.272e-4 -w 100 -o data/heat_2d_example.txt
-python3 plot_2d.py data/heat_2d_example.txt --force
+make example-2d
+make plot-2d DATA=data/data2D_gold_500xy_3000t.txt
 ```
 
-A 500 by 500 points simulation of 3000 timesteps, for a gold material (thermal diffusivity of 1.272e-4), with output each 100 timesteps to `data/heat_2d_example.txt`
+For multi-frame output, frames are saved to `plots/frames_data2D_gold_500xy_3000t/`.
 
-Plot output: `plots/frames_heat_2d_example/frame_XXXX.png`
+![images/frames_data2D_gold_500xy_3000t.txt_frame_0030.png](images/frames_data2D_gold_500xy_3000t.txt_frame_0030.png)
 
-**Make it a GIF:**
+Make it a gif!
+
 ```bash
-cd plots/frames_heat_2d_example
+# ImageMagick is required
+cd plots/frames_data2D_gold_500xy_3000t
 convert -delay 10 -loop 0 *.png output.gif
 ```
 
-**Export to CSV for ParaView:**
+![images/data2D_gold_500xy_3000t.gif](images/data2D_gold_500xy_3000t.gif)
+
+### Visualizing 3 Dimensions
+
 ```bash
-python3 out_to_paraview_2d.py data/heat_2d_example.txt --force
+make example-3d
+make plot-3d DATA=data/data3D_gold_80xyz_5000t.txt
 ```
 
-CSV files written to `csv/heat_2d_example/`
+![images/heatmap_3d.png](images/heatmap_3d.png)
 
-### Example 3: 3D Simulation
+Better visualise it with ParaView:
+
+> It currently uses CSV files, which isn't ideal, and it should be updated to use VTK files at some point.
+
 ```bash
-make
-./build/heat_3d -x 80 -y 80 -z 80 -t 5000 -d 1.272e-4 -w 100 -o data/heat_3d_example.txt
-python3 plot_3d.py data/heat_3d_example.txt
+make csv-3d DATA=data/data3D_gold_80xyz_5000t.txt
 ```
-
-An 80 by 80 by 80 points simulation of 5000 timesteps for a gold material (thermal diffusivity of 1.272e-4), with output each 100 timesteps to `data/heat_3d_example.txt`
-
-Plot output: `plots/heat_3d_example.png`
-
-**Export to CSV for ParaView:**
-```bash
-python3 out_to_paraview_3d.py data/heat_3d_example.txt
-```
-
-CSV files written to `csv/heat_3d_example/`
-
-## ParaView Visualization
-
-### 2D Visualization
-```bash
-# Export to CSV
-python3 out_to_paraview_2d.py data/heat_2d_example.txt --force
-```
-
-CSV files written to `csv/heat_2d_example/`
 
 Open ParaView:
-- Open the `csv/heat_2d_example/heat_2d_example_0*.csv` group, select **CSV reader** and leave default settings, click apply
-- Add a **TableToStructuredGrid** filter on `heat_2d_example_00*`
-- On **whole extent**, set on the right column of the table the dimensions of the simulation, minus one (e.g., 499 499 0)
-- On **x,y,z columns**, set x, y, z
-- On representation set to **Volume** for example, and **t** for coloring and click apply
+- open the `csv/data3D_gold_80xyz_5000t/data3D_gold_80xyz_5000t_..csv` group, select **CSV reader** and leave default settings, click apply
+- add a **TableToStructuredGrid** filter on `data3D_gold_80xyz_5000t_00*`,
+- on **whole extent**, set on the right column of the table the dimensions of the simulation, minus one (eg. here it will be 79 79 79 on right column).
+- on **x,y,z columns**, set x, y, z
+- on representation set to **Volume** for example, and **t** for coloring and click apply
 
-### 3D Visualization
-```bash
-# Export to CSV
-python3 out_to_paraview_3d.py data/heat_3d_example.txt
-```
-
-CSV files written to `csv/heat_3d_example/`
-
-Open ParaView:
-- Open the `csv/heat_3d_example/heat_3d_example_0*.csv` group, select **CSV reader** and leave default settings, click apply
-- Add a **TableToStructuredGrid** filter on `heat_3d_example_00*`
-- On **whole extent**, set on the right column of the table the dimensions of the simulation, minus one (e.g., 79 79 79)
-- On **x,y,z columns**, set x, y, z
-- On representation set to **Volume** for example, and **t** for coloring and click apply
+![images/data3D_gold_80xyz_5000t_paraview.gif](images/data3D_gold_80xyz_5000t_paraview.gif)

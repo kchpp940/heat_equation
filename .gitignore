@@ -1,25 +1,5 @@
-# Build artifacts
 build/
-*.dSYM/
-
-# Data outputs
 data/
-*.data
-*.txt
-*.out
-
-# Plot outputs
 plots/
-*.png
-*.gif
-*.avi
-*.mp4
-
-# ParaView outputs
 csv/
-frames_*
-csv_*
-
-# Python cache
-__pycache__/
-*.pyc
+*.dSYM
